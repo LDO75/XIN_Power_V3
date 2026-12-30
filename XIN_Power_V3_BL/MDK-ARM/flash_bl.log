@@ -1,0 +1,6 @@
+Load "E:\\×ÀÃæ\\XIN_Power_V3\\XIN_Power_V3_BL\\MDK-ARM\\Objects\\XIN_Power_V3_BL.axf" 
+Include "
+          " 
+*** error 6: missing string terminator
+Erase Done.Programming Done.Verify OK.Application running ...
+Flash Load finished at 22:38:13

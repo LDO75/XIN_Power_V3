@@ -1,0 +1,52 @@
+# Keil MDK-ARM build artifacts
+**/MDK-ARM/Objects/
+**/MDK-ARM/Listings/
+**/MDK-ARM/DebugConfig/
+**/MDK-ARM/RTE/_*/
+**/MDK-ARM/*.uvguix.*
+**/MDK-ARM/*.uvoptx.bak
+**/MDK-ARM/build*.log
+*.axf
+*.build_log.htm
+*.dep
+*.d
+*.o
+*.crf
+*.lnp
+*.map
+*.sct.bak
+*.htm
+*.iex
+*.lst
+*.hex
+*.bin
+
+# Python & PyInstaller artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+host/build/
+host/dist/
+host/logs/
+*.spec.bak
+
+# Local release & debug outputs
+release/
+日志/
+新建文件夹/
+XIN_Power_V3_Source.zip
+XIN_Power_V3_Studio.exe
+
+# Very large raw PCB 3D STEP files (>30 MB each; upload to GitHub Releases or OSHWHub)
+PCB_3D/3D_*.step
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.tmp
+.vscode/
+.idea/

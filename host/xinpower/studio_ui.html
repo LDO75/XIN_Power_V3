@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>XIN Power V3 Studio</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon" />
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #090d14;
+    --bg-glow: #0e1726;
+    --surface: #111827;
+    --surface-2: #161f31;
+    --surface-3: #1c273d;
+    --border: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(148, 163, 184, 0.24);
+    --text: #e8eef7;
+    --text-dim: #8a99ad;
+    --text-mute: #5c6b80;
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.22);
+    --green: #34d399;
+    --green-glow: rgba(52, 211, 153, 0.18);
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #a78bfa;
+    --radius-lg: 14px;
+    --radius-md: 10px;
+    --radius-sm: 8px;
+    --font-ui: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 12% 0%, #101e36 0%, var(--bg) 52%);
+    color: var(--text); font-family: var(--font-ui); font-size: 13px;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+
+  /* Kill native light spin buttons everywhere */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] { -moz-appearance: textfield; }
+
+  /* Subtle dark scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.18); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.32); }
+
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Topbar */
+  .topbar {
+    height: 54px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px; background: rgba(11, 16, 26, 0.88);
+    backdrop-filter: blur(14px); border-bottom: 1px solid var(--border);
+    flex-shrink: 0; position: relative; z-index: 40;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; letter-spacing: 0.2px; }
+  .brand-logo {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+    display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 11px;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+  }
+  .brand-sub { color: var(--text-mute); font-weight: 500; font-size: 11.5px; }
+
+  .conn-bar { display: flex; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+    border-radius: 999px; font-size: 11.5px; font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-mute); flex-shrink: 0; }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+  /* Custom Rounded Dropdown */
+  .dropdown { position: relative; width: 256px; }
+  .dropdown-btn {
+    width: 100%; height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 0 10px; font-size: 12px; cursor: pointer;
+    font-family: var(--font-ui); transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+  }
+  .dropdown-btn:hover { background: var(--surface-3); border-color: var(--border-strong); }
+  .dropdown.open .dropdown-btn {
+    border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .dropdown-btn-text {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left;
+  }
+  .dropdown-chevron { width: 14px; height: 14px; color: var(--text-dim); transition: transform 0.16s; flex-shrink: 0; }
+  .dropdown.open .dropdown-chevron { transform: rotate(180deg); color: var(--accent); }
+  .dropdown-menu {
+    position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+    background: rgba(18, 26, 41, 0.98); backdrop-filter: blur(18px);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+    padding: 5px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    max-height: 280px; overflow-y: auto; z-index: 200;
+    opacity: 0; transform: translateY(-4px) scale(0.98); pointer-events: none;
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+  .dropdown.open .dropdown-menu { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+  .dropdown-item {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 7px;
+    cursor: pointer; font-size: 12px; color: var(--text); transition: background 0.12s;
+  }
+  .dropdown-item:hover { background: rgba(255, 255, 255, 0.06); }
+  .dropdown-item.selected { background: rgba(56, 189, 248, 0.14); color: #e0f2fe; }
+  .dropdown-item.muted { color: var(--text-mute); }
+  .dropdown-badge {
+    font-size: 10px; font-family: var(--font-mono); padding: 1px 5px; border-radius: 5px;
+    border: 1px solid var(--border); flex-shrink: 0;
+  }
+  .dropdown-badge.bt { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.1); }
+  .dropdown-badge.usb { color: #86efac; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+  .dropdown-badge.rec { color: #fde68a; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); margin-left: auto; }
+  .dropdown-empty { padding: 10px; text-align: center; color: var(--text-mute); font-size: 12px; }
+
+  /* Buttons & Inputs */
+  .btn {
+    height: 32px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 0 12px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font-family: var(--font-ui); white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--border-strong); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-icon { width: 32px; padding: 0; }
+  .btn-primary {
+    background: linear-gradient(135deg, #0ea5e9, #3b82f6); border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #fff; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.22);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.09); border-color: rgba(125, 211, 252, 0.7); }
+  .btn-danger {
+    background: rgba(248, 113, 113, 0.12); border-color: rgba(248, 113, 113, 0.35); color: #fca5a5;
+  }
+  .btn-danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.22); border-color: rgba(248, 113, 113, 0.55); }
+  .btn-success {
+    background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: #86efac;
+  }
+  .btn-sm { height: 26px; padding: 0 9px; font-size: 11px; border-radius: 7px; }
+
+  input[type="text"], input[type="number"] {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 7px 10px; font-size: 12.5px; outline: none;
+    font-family: var(--font-mono); transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input[type="text"]:focus, input[type="number"]:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+
+  /* Custom Dark Rounded Stepper */
+  .stepper {
+    display: flex; align-items: stretch; height: 34px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .stepper:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+  .stepper input {
+    flex: 1; min-width: 0; border: none !important; background: transparent !important;
+    box-shadow: none !important; text-align: center; padding: 0 4px; font-size: 13px;
+    font-family: var(--font-mono); color: var(--text);
+  }
+  .stepper-btn {
+    width: 28px; border: none; background: transparent; color: var(--text-dim);
+    cursor: pointer; font-size: 14px; font-weight: 600; display: grid; place-items: center;
+    transition: background 0.12s, color 0.12s; flex-shrink: 0;
+  }
+  .stepper-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+  .stepper-btn:active { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+  .stepper-sm { height: 28px; width: 96px; }
+  .stepper-sm .stepper-btn { width: 24px; font-size: 13px; }
+  .stepper-sm input { font-size: 12px; }
+
+  /* Custom Toggle Switch */
+  .switch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 12px 0; border-bottom: 1px solid var(--border);
+  }
+  .switch-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .switch-title { font-size: 13px; font-weight: 500; color: var(--text); }
+  .switch-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+  .switch { position: relative; width: 38px; height: 21px; flex-shrink: 0; display: inline-block; cursor: pointer; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch-track {
+    position: absolute; inset: 0; border-radius: 99px;
+    background: var(--surface-3); border: 1px solid var(--border-strong); transition: all 0.18s;
+  }
+  .switch-track::after {
+    content: ""; position: absolute; width: 15px; height: 15px; border-radius: 50%;
+    left: 2px; top: 2px; background: #cbd5e1; transition: transform 0.18s, background 0.18s;
+  }
+  .switch input:checked + .switch-track {
+    background: rgba(14, 165, 233, 0.85); border-color: rgba(125, 211, 252, 0.6);
+  }
+  .switch input:checked + .switch-track::after {
+    transform: translateX(17px); background: #fff;
+  }
+
+  /* Main Layout */
+  .main { display: flex; flex: 1; min-height: 0; }
+  .sidebar {
+    width: 172px; background: rgba(10, 14, 22, 0.72); border-right: 1px solid var(--border);
+    padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+  }
+  .nav-item {
+    position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-radius: var(--radius-sm); cursor: pointer; color: var(--text-dim); font-size: 13px; font-weight: 500;
+    transition: all 0.15s;
+  }
+  .nav-item:hover { background: rgba(255, 255, 255, 0.045); color: var(--text); }
+  .nav-item.active {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.08));
+    color: var(--text); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+  .nav-icon { width: 16px; height: 16px; opacity: 0.9; flex-shrink: 0; }
+  .nav-badge-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--amber);
+    box-shadow: 0 0 8px var(--amber); margin-left: auto; display: none;
+  }
+  .nav-badge-dot.show { display: inline-block; }
+  .nav-spacer { flex: 1; }
+  .sidebar-divider { height: 1px; background: var(--border); margin: 6px 4px; }
+  .sidebar-footer {
+    padding: 10px 8px 4px; color: var(--text-mute); font-size: 10.5px; line-height: 1.6;
+    font-family: var(--font-mono);
+  }
+
+  .content { flex: 1; overflow-y: auto; padding: 18px 20px; }
+  .page { display: none; animation: fadeIn 0.18s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Fault Banner */
+  .fault-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    margin-bottom: 14px; padding: 12px 16px; border-radius: var(--radius-md);
+    border: 1px solid var(--border); background: rgba(248, 113, 113, 0.1);
+  }
+  .fault-banner.critical { border-color: rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.11); }
+  .fault-banner.warn { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.10); }
+  .fault-banner.recovered { border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+  .fault-banner-main { min-width: 0; flex: 1; }
+  .fault-banner-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; font-size: 13px; margin-bottom: 3px; }
+  .fault-banner-meta { font-size: 11px; font-weight: 500; padding: 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.25); color: var(--text-dim); font-family: var(--font-mono); }
+  .fault-banner-desc { font-size: 12px; color: var(--text); line-height: 1.45; }
+  .fault-banner-action { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+  .fault-banner-btns { display: flex; gap: 8px; flex-shrink: 0; }
+
+  /* Cards & Dashboard */
+  .card {
+    background: linear-gradient(180deg, rgba(22, 31, 49, 0.86), rgba(16, 23, 36, 0.92));
+    border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  .card-title {
+    font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi {
+    background: linear-gradient(180deg, rgba(22, 31, 49, 0.92), rgba(16, 23, 36, 0.95));
+    border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px;
+    position: relative; overflow: hidden;
+  }
+  .kpi::after {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+    background: linear-gradient(90deg, var(--kpi-color, var(--accent)), transparent 75%);
+  }
+  .kpi-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.3px; display: flex; justify-content: space-between; }
+  .kpi-val {
+    font-family: var(--font-mono); font-size: 27px; font-weight: 700; letter-spacing: -0.6px;
+    margin: 7px 0 3px; color: var(--kpi-color, var(--text));
+    display: flex; align-items: baseline; gap: 4px;
+  }
+  .kpi-unit { font-size: 12.5px; font-weight: 500; opacity: 0.72; }
+  .kpi-sub { font-size: 11px; color: var(--text-mute); font-family: var(--font-mono); }
+
+  .dash-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); gap: 14px; }
+  .scope-wrap {
+    position: relative; height: 292px; border-radius: var(--radius-md);
+    background: #0a0f18; border: 1px solid var(--border); overflow: hidden;
+  }
+  canvas#scope { width: 100%; height: 100%; display: block; }
+  .scope-legend { position: absolute; top: 10px; left: 12px; display: flex; gap: 12px; font-size: 11px; font-family: var(--font-mono); }
+
+  .hero-out {
+    width: 100%; height: 50px; border-radius: 12px; font-size: 14.5px; font-weight: 700;
+    cursor: pointer; border: 1px solid rgba(52, 211, 153, 0.35);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(5, 150, 105, 0.08));
+    color: #6ee7b7; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; transition: all 0.18s; margin-bottom: 14px; font-family: var(--font-ui);
+  }
+  .hero-out:hover { filter: brightness(1.12); box-shadow: 0 0 22px var(--green-glow); }
+  .hero-out.on {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(185, 28, 28, 0.1));
+    color: #fca5a5;
+  }
+  .hero-badge {
+    font-family: var(--font-mono); font-size: 10.5px; padding: 3px 8px; border-radius: 99px;
+    background: rgba(0, 0, 0, 0.3);
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 5px; }
+  .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 12px; }
+  .preset {
+    height: 30px; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); font-size: 12px; font-family: var(--font-mono);
+    color: var(--text-dim); cursor: pointer; transition: all 0.14s;
+  }
+  .preset:hover { color: var(--accent); border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.08); }
+
+  /* OTA Page */
+  .ota-hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 18px 20px; border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.08));
+    border: 1px solid rgba(56, 189, 248, 0.28); margin-bottom: 14px;
+  }
+  .ota-hero-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .ota-hero-sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.5; }
+  .ota-notes {
+    margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
+    background: rgba(9, 13, 20, 0.6); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text); line-height: 1.55; white-space: pre-wrap;
+  }
+  .ver-chips { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .ver-chip {
+    padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-family: var(--font-mono);
+    background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: var(--text-dim);
+  }
+  .ver-chip.new { color: #fde68a; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.12); }
+
+  .dropzone {
+    border: 1.5px dashed rgba(56, 189, 248, 0.35); border-radius: var(--radius-md);
+    padding: 20px; text-align: center; background: rgba(56, 189, 248, 0.03);
+    cursor: pointer; transition: all 0.16s; margin-bottom: 12px;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(56, 189, 248, 0.09); }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .step {
+    padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02); font-size: 11.5px; color: var(--text-mute); text-align: center;
+  }
+  .step.active { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .step.done { border-color: rgba(52, 211, 153, 0.4); color: var(--green); background: rgba(52, 211, 153, 0.07); }
+  .progress-bar { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.06); overflow: hidden; margin-bottom: 6px; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #34d399); transition: width 0.2s; }
+  .log-box {
+    background: #070b11; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 10px 12px; font-family: var(--font-mono); font-size: 11.5px; color: #cbd5e1;
+    height: 150px; overflow-y: auto; line-height: 1.55; white-space: pre-wrap; user-select: text;
+  }
+  details.manual-ota summary {
+    cursor: pointer; list-style: none; font-size: 12.5px; font-weight: 600; color: var(--text-dim);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  details.manual-ota summary::-webkit-details-marker { display: none; }
+  details.manual-ota[open] summary { color: var(--text); margin-bottom: 12px; }
+
+  /* Settings Page with Sub-tabs */
+  .settings-layout { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .settings-nav {
+    background: linear-gradient(180deg, rgba(22, 31, 49, 0.8), rgba(16, 23, 36, 0.9));
+    border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .stab {
+    padding: 8px 11px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-dim);
+    cursor: pointer; transition: all 0.14s; display: flex; align-items: center; gap: 8px;
+  }
+  .stab:hover { background: rgba(255, 255, 255, 0.045); color: var(--text); }
+  .stab.active {
+    background: rgba(56, 189, 248, 0.14); color: #e0f2fe; font-weight: 600;
+  }
+  .spanel { display: none; }
+  .spanel.active { display: block; animation: fadeIn 0.15s ease; }
+
+  /* Fan & Thermal */
+  .fan-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
+  .svg-box { background: #0a0f18; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 6px 0; cursor: pointer; }
+  .duty-pills { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+
+  /* Code & Table */
+  .code-block {
+    background: #070b11; border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 12px; font-family: var(--font-mono); font-size: 11.5px; color: #93c5fd;
+    white-space: pre; overflow-x: auto; user-select: text; line-height: 1.5;
+  }
+  .fault-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .fault-table th, .fault-table td {
+    padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top;
+  }
+  .fault-table th { color: var(--text-dim); font-weight: 600; background: var(--surface-2); }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; padding: 9px 15px; border-radius: var(--radius-md);
+    background: rgba(17, 24, 39, 0.96); border: 1px solid var(--border-strong); color: var(--text);
+    font-size: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    opacity: 0; transform: translateY(10px); transition: all 0.2s; pointer-events: none; z-index: 300;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">XP</div>
+      <span>XIN Power V3</span>
+      <span class="brand-sub">Studio 2.0</span>
+    </div>
+
+    <div class="conn-bar">
+      <span class="pill"><span id="connDot" class="dot"></span><span id="fwBadge">未连接</span></span>
+
+      <!-- Custom Rounded Port Dropdown -->
+      <div class="dropdown" id="portDropdown">
+        <button type="button" class="dropdown-btn" id="portDropdownBtn" onclick="togglePortDropdown(event)">
+          <span class="dropdown-btn-text" id="portDropdownLabel">搜索串口...</span>
+          <svg class="dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="dropdown-menu" id="portDropdownMenu"></div>
+      </div>
+
+      <button class="btn btn-icon" onclick="refreshPorts()" title="刷新串口">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button id="connBtn" class="btn btn-primary" onclick="toggleConnect()">连接设备</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Clean 3-item Sidebar -->
+    <nav class="sidebar">
+      <div class="nav-item active" data-page="dash" onclick="switchPage('dash', this)">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>主控台</span>
+      </div>
+      <div class="nav-item" data-page="ota" onclick="switchPage('ota', this)">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>固件更新</span>
+        <span class="nav-badge-dot" id="otaNavDot" title="发现新版本"></span>
+      </div>
+
+      <div class="nav-spacer"></div>
+      <div class="sidebar-divider"></div>
+
+      <div class="nav-item" data-page="settings" onclick="switchPage('settings', this)">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="sideVin">VIN: -- V</div>
+        <div id="sideTemp">TEMP: -- °C · FAN --%</div>
+      </div>
+    </nav>
+
+    <!-- Content -->
+    <main class="content">
+      <div id="faultBanner" class="fault-banner" style="display:none;"></div>
+
+      <!-- Page 1: Ultra-clean Dashboard -->
+      <section id="page-dash" class="page active">
+        <div class="kpi-grid">
+          <div class="kpi" style="--kpi-color: var(--accent);">
+            <div class="kpi-label"><span>输出电压 VOUT</span><span id="kVset">SET -- V</span></div>
+            <div class="kpi-val"><span id="kVout">0.000</span><span class="kpi-unit">V</span></div>
+            <div class="kpi-sub" id="kVin">VIN -- V</div>
+          </div>
+          <div class="kpi" style="--kpi-color: var(--amber);">
+            <div class="kpi-label"><span>输出电流 IOUT</span><span id="kIset">LIM -- A</span></div>
+            <div class="kpi-val"><span id="kIout">0.000</span><span class="kpi-unit">A</span></div>
+            <div class="kpi-sub" id="kIin">IIN -- A</div>
+          </div>
+          <div class="kpi" style="--kpi-color: var(--green);">
+            <div class="kpi-label"><span>输出功率 POUT</span><span id="kEff">EFF --%</span></div>
+            <div class="kpi-val"><span id="kPout">0.00</span><span class="kpi-unit">W</span></div>
+            <div class="kpi-sub" id="kEnergy">0 mAh · 0 mWh</div>
+          </div>
+          <div class="kpi" id="kpiStatusCard" style="--kpi-color: var(--purple);">
+            <div class="kpi-label"><span>运行状态</span><span id="kSrc">--</span></div>
+            <div class="kpi-val" style="font-size: 24px; padding-top: 3px;" id="kMode">OFF</div>
+            <div class="kpi-sub" id="kFault">状态正常 · 无故障</div>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="card">
+            <div class="card-title">
+              <span>实时波形监测 (V / I)</span>
+              <div style="display:flex; gap:6px;">
+                <button id="csvBtn" class="btn btn-sm" onclick="toggleCsv()">记录 CSV</button>
+                <button class="btn btn-sm" onclick="clearHistory()">清屏</button>
+              </div>
+            </div>
+            <div class="scope-wrap">
+              <canvas id="scope"></canvas>
+              <div class="scope-legend">
+                <span style="color:var(--accent);" id="legV">● VOUT</span>
+                <span style="color:var(--amber);" id="legI">● IOUT</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>输出控制</span>
+              <button class="btn btn-danger btn-sm" onclick="clearFault()">清除故障</button>
+            </div>
+
+            <button id="outBtn" class="hero-out" onclick="toggleOutput()">
+              <span id="outBtnLabel">开启电源输出</span>
+              <span class="hero-badge" id="outBtnMode">STANDBY</span>
+            </button>
+
+            <div class="field-row">
+              <div class="field">
+                <label>目标电压 (2.40–32.00 V)</label>
+                <div class="stepper">
+                  <button type="button" class="stepper-btn" onclick="stepInput('inV', -0.1, 2.4, 32, 2)">−</button>
+                  <input id="inV" type="number" step="0.1" min="2.4" max="32" value="5.00" />
+                  <button type="button" class="stepper-btn" onclick="stepInput('inV', 0.1, 2.4, 32, 2)">+</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>限流保护 (0.10–8.00 A)</label>
+                <div class="stepper">
+                  <button type="button" class="stepper-btn" onclick="stepInput('inI', -0.1, 0.1, 8, 2)">−</button>
+                  <input id="inI" type="number" step="0.1" min="0.1" max="8" value="2.00" />
+                  <button type="button" class="stepper-btn" onclick="stepInput('inI', 0.1, 0.1, 8, 2)">+</button>
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-primary" style="width:100%; height:36px;" onclick="applySet()">下发设定值</button>
+
+            <div class="preset-grid">
+              <button class="preset" onclick="quickSet(3.3)">3.3 V</button>
+              <button class="preset" onclick="quickSet(5.0)">5.0 V</button>
+              <button class="preset" onclick="quickSet(12.0)">12.0 V</button>
+              <button class="preset" onclick="quickSet(20.0)">20.0 V</button>
+              <button class="preset" onclick="quickSet(24.0)">24.0 V</button>
+              <button class="preset" onclick="quickSet(28.0)">28.0 V</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Page 2: Cloud OTA + Collapsible Manual OTA -->
+      <section id="page-ota" class="page">
+        <div class="ota-hero">
+          <div style="flex:1; min-width:0;">
+            <div class="ota-hero-title">
+              <span>在线固件更新</span>
+              <span class="pill" id="cloudStatePill" style="padding:2px 9px; font-size:11px;">待检查</span>
+            </div>
+            <div class="ota-hero-sub" id="cloudSummary">点击「检查更新」获取最新固件版本；下载后自动完成 SHA-256 + CRC32 校验，并支持 2 秒自检防变砖回滚。</div>
+            <div class="ver-chips">
+              <span class="ver-chip" id="chipCurVer">当前设备: --</span>
+              <span class="ver-chip" id="chipLatestVer">云端最新: --</span>
+            </div>
+            <div class="ota-notes" id="cloudNotes" style="display:none;"></div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px; flex-shrink:0;">
+            <button class="btn" id="cloudCheckBtn" onclick="checkCloudOta(false)">检查更新</button>
+            <button class="btn btn-primary" id="cloudStartBtn" onclick="startCloudOta()" style="display:none;">一键云端升级</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-title">
+            <span>升级进度与日志</span>
+            <span class="pill" id="otaPortTag">PORT: --</span>
+          </div>
+          <div class="steps">
+            <div class="step" id="st-upload">1. 下载/写入</div>
+            <div class="step" id="st-verify">2. W25Q256 校验</div>
+            <div class="step" id="st-apply">3. BL 备份烧写</div>
+            <div class="step" id="st-done">4. 2s 自检确认</div>
+          </div>
+          <div class="progress-bar"><div id="otaFill" class="progress-fill"></div></div>
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-dim); margin-bottom:10px;">
+            <span id="otaMsg">就绪</span>
+            <span id="otaPct" style="font-family:var(--font-mono);">0%</span>
+          </div>
+          <div id="otaLog" class="log-box">等待云端检查或手动选择固件...</div>
+        </div>
+
+        <details class="card manual-ota">
+          <summary>
+            <span>手动本地固件升级（离线 / 调试用）</span>
+            <span style="font-size:11px; color:var(--text-mute);">点击展开 ▾</span>
+          </summary>
+          <div class="dropzone" id="dropzone" onclick="document.getElementById('fwFile').click()">
+            <div style="font-weight:600; font-size:13px; margin-bottom:4px;">拖入 .bin / .hex 固件文件，或点击选择</div>
+            <div style="font-size:11.5px; color:var(--text-dim);">复用当前蓝牙或 USB-C 连接，无需断开重连</div>
+            <input id="fwFile" type="file" accept=".bin,.hex" style="display:none" onchange="onFilePicked(this.files[0])" />
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="otaPath" type="text" placeholder="选择本地 .bin / .hex 固件路径" style="flex:1;" />
+            <input id="otaVer" type="text" value="3.6.12" style="width:92px; text-align:center;" />
+            <button id="otaStartBtn" class="btn btn-primary" onclick="startManualOta()">本地刷入</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Page 3: Dedicated Settings Page -->
+      <section id="page-settings" class="page">
+        <div class="settings-layout">
+          <div class="settings-nav">
+            <div class="stab active" data-stab="general" onclick="switchSettingsTab('general', this)">常规与连接</div>
+            <div class="stab" data-stab="thermal" onclick="switchSettingsTab('thermal', this)">温控与保护</div>
+            <div class="stab" data-stab="vcal" onclick="switchSettingsTab('vcal', this)">电压标定</div>
+            <div class="stab" data-stab="mcp" onclick="switchSettingsTab('mcp', this)">AI / MCP</div>
+            <div class="stab" data-stab="about" onclick="switchSettingsTab('about', this)">关于与故障速查</div>
+          </div>
+
+          <div>
+            <!-- Subtab 1: General & Connection -->
+            <div id="spanel-general" class="spanel active">
+              <div class="card">
+                <div class="card-title"><span>连接与启动偏好</span></div>
+                <div class="switch-row">
+                  <div>
+                    <div class="switch-title">启动时自动连接设备</div>
+                    <div class="switch-desc">优先重连上次使用的串口，否则自动连接识别到的 XIN_Power_V3 / CH340。</div>
+                  </div>
+                  <label class="switch"><input id="setAutoConnect" type="checkbox" onchange="saveAppSettings()" /><span class="switch-track"></span></label>
+                </div>
+                <div class="switch-row">
+                  <div>
+                    <div class="switch-title">启动时自动检查云端固件更新</div>
+                    <div class="switch-desc">后台静默查询云端更新服务器，有新版时在侧边栏「固件更新」提示红点。</div>
+                  </div>
+                  <label class="switch"><input id="setAutoCheckOta" type="checkbox" onchange="saveAppSettings()" /><span class="switch-track"></span></label>
+                </div>
+                <div class="switch-row">
+                  <div>
+                    <div class="switch-title">断线自动关断（3s 远程看门狗）</div>
+                    <div class="switch-desc">上位机异常退出或蓝牙/USB 中断超过 3 秒时自动关闭电源输出。</div>
+                  </div>
+                  <label class="switch"><input id="wdtCheck" type="checkbox" onchange="toggleWatchdog(this.checked)" /><span class="switch-track"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtab 2: Fan & Thermal / OTP -->
+            <div id="spanel-thermal" class="spanel">
+              <div class="fan-grid">
+                <div class="card">
+                  <div class="card-title">
+                    <span>2 线风扇纯直流滞回温控</span>
+                    <span class="pill" id="fanModePill" style="padding:2px 9px; font-size:11px;">AUTO · 0%</span>
+                  </div>
+                  <div class="svg-box">
+                    <svg id="fanCurveSvg" viewBox="0 0 460 220" width="100%" height="220"></svg>
+                  </div>
+                  <div style="margin-top:10px; color:var(--text-dim); font-size:11.5px; line-height:1.5;">
+                    纯直流启停（零 PWM 啸叫与震动）：温度 ≥ 起转温度时 <b>100% 全速</b>，回落至<b>停转温度</b>后彻底停转，阈值掉电保存。
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-title"><span>启停阈值与过温保护</span></div>
+                  <div class="field" style="margin-bottom:10px;">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                      <span>起转温度 (30–65 °C)：<b id="fanStartVal" style="color:var(--accent);">40 °C</b></span>
+                      <span class="stepper stepper-sm">
+                        <button type="button" class="stepper-btn" onclick="stepFanThreshold('start', -1)">−</button>
+                        <input id="fanStartNum" type="number" min="30" max="65" step="1" value="40" oninput="onFanThresholdInput('start', this.value)" />
+                        <button type="button" class="stepper-btn" onclick="stepFanThreshold('start', 1)">+</button>
+                      </span>
+                    </label>
+                    <input id="fanStartRange" type="range" min="30" max="65" value="40" oninput="onFanThresholdInput('start', this.value)" />
+                  </div>
+
+                  <div class="field" style="margin-bottom:8px;">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                      <span>停转温度 (25–64 °C)：<b id="fanStopVal" style="color:var(--amber);">35 °C</b></span>
+                      <span class="stepper stepper-sm">
+                        <button type="button" class="stepper-btn" onclick="stepFanThreshold('stop', -1)">−</button>
+                        <input id="fanStopNum" type="number" min="25" max="64" step="1" value="35" oninput="onFanThresholdInput('stop', this.value)" />
+                        <button type="button" class="stepper-btn" onclick="stepFanThreshold('stop', 1)">+</button>
+                      </span>
+                    </label>
+                    <input id="fanStopRange" type="range" min="25" max="64" value="35" oninput="onFanThresholdInput('stop', this.value)" />
+                  </div>
+
+                  <div style="font-size:11px; color:var(--text-dim); margin-bottom:10px;">
+                    滞回宽度：<b id="fanHystVal" style="color:var(--text);">5 °C</b>（自动约束 停转 &lt; 起转）
+                  </div>
+                  <button class="btn btn-primary" style="width:100%; margin-bottom:14px;" onclick="saveFanStart()">保存并写入风扇阈值</button>
+
+                  <div class="field" style="margin-bottom:12px; padding-top:12px; border-top:1px solid var(--border);">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                      <span>过温保护 OTP (55–95 °C)：<b id="otpVal" style="color:var(--red);">75 °C</b></span>
+                      <span class="stepper stepper-sm">
+                        <button type="button" class="stepper-btn" onclick="stepOtp(-1)">−</button>
+                        <input id="otpNum" type="number" min="55" max="95" step="1" value="75" oninput="onOtpInput(this.value)" />
+                        <button type="button" class="stepper-btn" onclick="stepOtp(1)">+</button>
+                      </span>
+                    </label>
+                    <input id="otpRange" type="range" min="55" max="95" value="75" oninput="onOtpInput(this.value)" />
+                    <button class="btn" style="width:100%; margin-top:6px;" onclick="saveOtp()">保存过温保护阈值</button>
+                  </div>
+
+                  <div style="padding-top:10px; border-top:1px solid var(--border);">
+                    <div style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">手动风扇测试</div>
+                    <div class="duty-pills">
+                      <button class="btn" onclick="setFanManual(0)">手动关闭 (0%)</button>
+                      <button class="btn" onclick="setFanManual(100)">手动全开 (100%)</button>
+                    </div>
+                    <button class="btn" style="width:100%; margin-top:8px;" onclick="setFanAuto()">恢复自动温控</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtab 3: Voltage Calibration -->
+            <div id="spanel-vcal" class="spanel">
+              <div class="fan-grid" id="page-vcal">
+                <div class="card">
+                  <div class="card-title">
+                    <span>多点电压自动标定</span>
+                    <span class="pill" id="vcalStagePill" style="padding:2px 9px; font-size:11px;">IDLE</span>
+                  </div>
+                  <div style="font-size:12px; color:var(--text-dim); margin-bottom:12px; line-height:1.5;">
+                    请确保电源处于<b style="color:var(--amber);">空载状态（断开负载）</b>，标定结果直接写入板载 W25Q256 掉电保存。
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+                    <label style="display:flex; gap:8px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); cursor:pointer; background:var(--surface-2);">
+                      <input type="radio" name="vcalSrc" value="ina226" checked style="margin-top:2px; accent-color:var(--accent);" />
+                      <span><b style="font-size:12px;">内部 INA226</b><br/><span style="font-size:11px; color:var(--text-dim);">全自动一键完成</span></span>
+                    </label>
+                    <label style="display:flex; gap:8px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm); cursor:pointer; background:var(--surface-2);">
+                      <input type="radio" name="vcalSrc" value="dmm" style="margin-top:2px; accent-color:var(--accent);" />
+                      <span><b style="font-size:12px;">外接万用表</b><br/><span style="font-size:11px; color:var(--text-dim);">逐点录入实测电压</span></span>
+                    </label>
+                  </div>
+                  <div class="field" style="margin-bottom:12px;">
+                    <label>标定点（V，逗号分隔）</label>
+                    <input id="vcalPoints" type="text" value="2.4, 3.3, 5, 9, 12, 15, 20, 24, 28" style="width:100%;" />
+                  </div>
+                  <div style="display:flex; gap:8px; margin-bottom:12px;">
+                    <button class="btn btn-primary" id="vcalStartBtn" style="flex:1;" onclick="startVcal()">开始标定</button>
+                    <button class="btn btn-danger" onclick="abortVcal()">中止</button>
+                    <button class="btn" onclick="resetVcal()">恢复出厂</button>
+                  </div>
+                  <div id="vcalDmmCard" style="display:none; padding:12px; border:1px solid rgba(56,189,248,0.4); background:rgba(56,189,248,0.08); border-radius:var(--radius-sm); margin-bottom:12px;">
+                    <div id="vcalDmmTitle" style="font-size:12.5px; font-weight:600; margin-bottom:4px;">请输入万用表读数</div>
+                    <div id="vcalDmmHint" style="font-size:11px; color:var(--text-dim); margin-bottom:8px; font-family:var(--font-mono);"></div>
+                    <div style="display:flex; gap:8px;">
+                      <input id="vcalDmmInput" type="number" step="0.001" placeholder="例如 5.002" style="flex:1;" onkeydown="if(event.key==='Enter') submitVcalDmm()" />
+                      <button class="btn btn-primary" onclick="submitVcalDmm()">提交</button>
+                    </div>
+                  </div>
+                  <div class="progress-bar"><div id="vcalFill" class="progress-fill"></div></div>
+                  <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-dim); margin-bottom:8px;">
+                    <span id="vcalMsg">就绪</span>
+                    <span id="vcalPct" style="font-family:var(--font-mono);">0%</span>
+                  </div>
+                  <div id="vcalLog" class="log-box" style="height:120px;">等待开始标定...</div>
+                </div>
+
+                <div class="card">
+                  <div class="card-title">
+                    <span>当前标定表</span>
+                    <span class="pill" id="vcalInfoPill" style="padding:2px 9px; font-size:11px;">FACTORY</span>
+                  </div>
+                  <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; font-family:var(--font-mono); font-size:11.5px;">
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px;">
+                      <div style="color:var(--text-mute); font-size:10.5px;">ADC 增益</div>
+                      <div id="vcalGain">-- ppm</div>
+                    </div>
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px;">
+                      <div style="color:var(--text-mute); font-size:10.5px;">ADC 偏置</div>
+                      <div id="vcalOffset">-- mV</div>
+                    </div>
+                    <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px;">
+                      <div style="color:var(--text-mute); font-size:10.5px;">有效点数</div>
+                      <div id="vcalPtsCount">-- 点</div>
+                    </div>
+                  </div>
+                  <div style="max-height:280px; overflow-y:auto; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                    <table style="width:100%; border-collapse:collapse; font-size:11.5px; font-family:var(--font-mono);">
+                      <thead>
+                        <tr style="background:var(--surface-2); color:var(--text-dim);">
+                          <th style="padding:6px 8px; text-align:left;">目标 V</th>
+                          <th style="padding:6px 8px; text-align:right;">原始 V</th>
+                          <th style="padding:6px 8px; text-align:right;">参考 V</th>
+                          <th style="padding:6px 8px; text-align:right;">DAC</th>
+                          <th style="padding:6px 8px; text-align:right;">偏差 mV</th>
+                        </tr>
+                      </thead>
+                      <tbody id="vcalTableBody">
+                        <tr><td colspan="5" style="padding:14px; text-align:center; color:var(--text-mute);">连接设备后显示标定表</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Subtab 4: AI / MCP -->
+            <div id="spanel-mcp" class="spanel">
+              <div class="card">
+                <div class="card-title">
+                  <span>AI 接入配置（MCP 协议）</span>
+                  <button class="btn btn-primary btn-sm" onclick="copyMcp()">复制配置</button>
+                </div>
+                <p style="color:var(--text-dim); font-size:12px; margin-bottom:12px; line-height:1.55;">
+                  已内置便携 MCP 服务端（支持直接通过打包后的 exe <code>--mcp</code> 启动，无需安装 Python）。复制到 Antigravity、Claude Desktop、Cursor 或 Codex 即可让 AI 自动读状态、调压限流与触发保护。
+                </p>
+                <div id="mcpCode" class="code-block">加载中...</div>
+              </div>
+            </div>
+
+            <!-- Subtab 5: About & Fault Catalog -->
+            <div id="spanel-about" class="spanel">
+              <div class="card" style="margin-bottom:14px;">
+                <div class="card-title"><span>版本与硬件信息</span></div>
+                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px; font-family:var(--font-mono); font-size:12px;">
+                  <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px;">
+                    <div style="color:var(--text-mute); font-size:10.5px;">上位机版本</div>
+                    <div id="aboutStudioVer" style="margin-top:3px;">v2.0.0</div>
+                  </div>
+                  <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px;">
+                    <div style="color:var(--text-mute); font-size:10.5px;">设备固件</div>
+                    <div id="aboutFwVer" style="margin-top:3px;">未连接</div>
+                  </div>
+                  <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px;">
+                    <div style="color:var(--text-mute); font-size:10.5px;">Bootloader</div>
+                    <div id="aboutBl" style="margin-top:3px;">--</div>
+                  </div>
+                  <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px;">
+                    <div style="color:var(--text-mute); font-size:10.5px;">上次复位</div>
+                    <div id="aboutRst" style="margin-top:3px;">--</div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-title"><span>故障代码速查表</span></div>
+                <div style="max-height:330px; overflow-y:auto; border:1px solid var(--border); border-radius:var(--radius-sm);">
+                  <table class="fault-table">
+                    <thead><tr><th style="width:90px;">屏幕显示</th><th style="width:120px;">中文名称</th><th style="width:90px;">恢复方式</th><th>说明与处理建议</th></tr></thead>
+                    <tbody id="faultRefBody"><tr><td colspan="4" style="text-align:center;color:var(--text-mute);padding:14px;">加载中...</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let S = { connected: false, output_on: false, history: [], ota: {}, fan: null };
+let portList = [];
+let selectedPort = '';
+let droppedFile = null;
+let fanStartSynced = false;
+let fanStartC = 40;
+let fanStopC = 35;
+let otpC = 75;
+let settingsLoaded = false;
+let autoConnectTried = false;
+let autoCloudTried = false;
+let faultCatalogLoaded = false;
+let connBusy = false;
+let connActionLabel = '连接中...';
+let pollInFlight = false;
+let setpointsSynced = false;
+let lastBannerKey = '';
+let lastOtaLogText = '';
+let lastVcalLogText = '';
+let lastVcalTableKey = '';
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._tTimer);
+  window._tTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+async function api(url, body) {
+  const opt = body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  };
+  const r = await fetch(url, opt);
+  const j = await r.json();
+  if (!r.ok && j.error) throw new Error(j.error);
+  return j;
+}
+
+function stepInput(id, delta, min, max, decimals) {
+  const el = document.getElementById(id);
+  const cur = parseFloat(el.value);
+  const next = Math.max(min, Math.min(max, (isNaN(cur) ? min : cur) + delta));
+  el.value = next.toFixed(decimals);
+}
+function stepFanThreshold(which, delta) {
+  const cur = which === 'start' ? fanStartC : fanStopC;
+  onFanThresholdInput(which, cur + delta);
+}
+function stepOtp(delta) {
+  onOtpInput(otpC + delta);
+}
+
+function switchPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  if (el) el.classList.add('active');
+  if (id === 'dash') drawScope();
+  if (id === 'settings') drawFanCurve();
+}
+
+function switchSettingsTab(id, el) {
+  document.querySelectorAll('.stab').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.spanel').forEach(p => p.classList.remove('active'));
+  if (el) el.classList.add('active');
+  document.getElementById('spanel-' + id).classList.add('active');
+  if (id === 'thermal') drawFanCurve();
+  if (id === 'about') loadFaultCatalog();
+}
+
+/* Custom Rounded Port Dropdown */
+function togglePortDropdown(ev) {
+  ev.stopPropagation();
+  document.getElementById('portDropdown').classList.toggle('open');
+}
+function closePortDropdown() {
+  document.getElementById('portDropdown').classList.remove('open');
+}
+document.addEventListener('click', (e) => {
+  const dd = document.getElementById('portDropdown');
+  if (dd && !dd.contains(e.target)) closePortDropdown();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePortDropdown();
+});
+
+function selectPort(dev) {
+  selectedPort = dev;
+  renderPortDropdown();
+  closePortDropdown();
+}
+
+function renderPortDropdown() {
+  const lbl = document.getElementById('portDropdownLabel');
+  const menu = document.getElementById('portDropdownMenu');
+  if (!portList.length) {
+    lbl.textContent = '未检测到串口';
+    menu.innerHTML = '<div class="dropdown-empty">未检测到可用串口</div>';
+    return;
+  }
+  const cur = portList.find(p => p.device === selectedPort) || portList[0];
+  selectedPort = cur.device;
+  const cleanDesc = (p) => (p.bt_name ? p.bt_name : (p.description || '').replace(/^蓝牙\s*·\s*/, '').trim());
+  lbl.textContent = `${cur.device} · ${cur.is_xin ? '★ ' : ''}${cleanDesc(cur)}`;
+  menu.innerHTML = portList.map(p => {
+    const sel = p.device === selectedPort ? ' selected' : '';
+    const muted = p.kind === 'bt_in' ? ' muted' : '';
+    const badge = p.kind === 'bt_out'
+      ? '<span class="dropdown-badge bt">BT</span>'
+      : (p.kind === 'usb' ? '<span class="dropdown-badge usb">USB</span>' : '');
+    const rec = p.is_xin ? '<span class="dropdown-badge rec">推荐</span>' : '';
+    const safeDev = escapeHtml(p.device);
+    const safeDesc = escapeHtml(cleanDesc(p));
+    return `<div class="dropdown-item${sel}${muted}" onclick="selectPort('${safeDev}')">
+      <span style="font-family:var(--font-mono); font-weight:600; min-width:44px;">${safeDev}</span>
+      ${badge}
+      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeDesc}</span>
+      ${rec}
+    </div>`;
+  }).join('');
+}
+
+async function refreshPorts(preferLastPort) {
+  const { ports } = await api('/api/ports');
+  portList = ports || [];
+  if (selectedPort && portList.some(p => p.device === selectedPort)) {
+    // keep current
+  } else if (preferLastPort && portList.some(p => p.device === preferLastPort)) {
+    selectedPort = preferLastPort;
+  } else {
+    const pref = portList.find(p => p.is_xin) || portList.find(p => p.kind !== 'bt_in') || portList[0];
+    selectedPort = pref ? pref.device : '';
+  }
+  renderPortDropdown();
+}
+
+async function toggleConnect() {
+  if (connBusy) return;
+  const btn = document.getElementById('connBtn');
+  try {
+    if (S.connected) {
+      connBusy = true;
+      connActionLabel = '断开中...';
+      btn.disabled = true;
+      btn.textContent = connActionLabel;
+      await api('/api/disconnect', {});
+      fanStartSynced = false;
+      setpointsSynced = false;
+      toast('已断开设备');
+    } else {
+      if (!selectedPort) return toast('请先选择串口');
+      connBusy = true;
+      connActionLabel = '连接中...';
+      btn.disabled = true;
+      btn.textContent = connActionLabel;
+      await api('/api/connect', { port: selectedPort });
+      setpointsSynced = false;
+      toast(`已连接到 ${selectedPort}`);
+    }
+  } catch (e) {
+    toast('连接失败: ' + e.message);
+  } finally {
+    connBusy = false;
+    btn.disabled = false;
+  }
+}
+
+async function applySet() {
+  try {
+    await api('/api/set', {
+      voltage_v: parseFloat(document.getElementById('inV').value),
+      current_a: parseFloat(document.getElementById('inI').value)
+    });
+    toast('设定已下发');
+  } catch (e) { toast('下发失败: ' + e.message); }
+}
+function quickSet(v) {
+  document.getElementById('inV').value = v.toFixed(2);
+  applySet();
+}
+async function toggleOutput() {
+  try { await api('/api/output', { enabled: !S.output_on }); }
+  catch (e) { toast('开关失败: ' + e.message); }
+}
+async function clearFault() {
+  try {
+    await api('/api/clear_fault', {});
+    toast('已清除故障，回到待机状态');
+  } catch (e) { toast(e.message); }
+}
+async function dismissLastFault() {
+  try {
+    await api('/api/last_fault/dismiss', {});
+    document.getElementById('faultBanner').style.display = 'none';
+  } catch (e) {}
+}
+
+async function loadFaultCatalog() {
+  if (faultCatalogLoaded) return;
+  try {
+    const { items } = await api('/api/fault_catalog');
+    const body = document.getElementById('faultRefBody');
+    body.innerHTML = items.map(it => {
+      const rec = it.auto_recover ? '自动回待机' : (it.ackable ? '手动清除' : '需断电排查');
+      return `<tr>
+        <td style="font-family:var(--font-mono); font-weight:600;">${it.screen}</td>
+        <td>${it.title}</td>
+        <td>${rec}</td>
+        <td style="color:var(--text-dim);">${it.desc_template}<br/><span style="color:#93c5fd;">${it.action}</span></td>
+      </tr>`;
+    }).join('');
+    faultCatalogLoaded = true;
+  } catch (e) {}
+}
+
+async function toggleWatchdog(on) {
+  try {
+    await api('/api/watchdog', { timeout_ms: on ? 3000 : 0 });
+    toast(on ? '已启用 3 秒断线自动关断' : '已关闭断线自动关断');
+  } catch (e) {
+    document.getElementById('wdtCheck').checked = !on;
+    toast('设置看门狗失败: ' + e.message);
+  }
+}
+
+async function clearHistory() {
+  await api('/api/history/clear', {});
+  S.history = [];
+  drawScope();
+}
+
+async function toggleCsv() {
+  try {
+    const r = await api('/api/csv/toggle', {});
+    document.getElementById('csvBtn').textContent = r.recording ? '停止 CSV' : '记录 CSV';
+    toast(r.recording ? `开始记录: ${r.path}` : '已停止记录 CSV');
+  } catch (e) { toast(e.message); }
+}
+
+/* Settings */
+async function saveAppSettings(showToast) {
+  try {
+    await api('/api/settings', {
+      auto_connect: document.getElementById('setAutoConnect').checked,
+      auto_check_ota: document.getElementById('setAutoCheckOta').checked,
+    });
+    if (showToast) toast('设置已保存');
+  } catch (e) { toast('保存失败: ' + e.message); }
+}
+
+/* Fan & OTP */
+function syncFanThresholdUI() {
+  fanStartC = Math.max(30, Math.min(65, Math.round(fanStartC)));
+  fanStopC = Math.max(25, Math.min(64, Math.round(fanStopC)));
+  if (fanStopC >= fanStartC) fanStopC = Math.max(25, fanStartC - 1);
+  document.getElementById('fanStartVal').textContent = `${fanStartC} °C`;
+  document.getElementById('fanStartRange').value = fanStartC;
+  document.getElementById('fanStartNum').value = fanStartC;
+  document.getElementById('fanStopVal').textContent = `${fanStopC} °C`;
+  document.getElementById('fanStopRange').value = fanStopC;
+  document.getElementById('fanStopNum').value = fanStopC;
+  document.getElementById('fanHystVal').textContent = `${fanStartC - fanStopC} °C`;
+  drawFanCurve();
+}
+function onFanThresholdInput(which, v) {
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return;
+  if (which === 'start') {
+    fanStartC = Math.max(30, Math.min(65, n));
+    if (fanStopC >= fanStartC) fanStopC = Math.max(25, fanStartC - 1);
+  } else {
+    fanStopC = Math.max(25, Math.min(64, n));
+    if (fanStopC >= fanStartC) fanStartC = Math.min(65, fanStopC + 1);
+  }
+  syncFanThresholdUI();
+}
+function onOtpInput(v) {
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return;
+  otpC = Math.max(55, Math.min(95, n));
+  document.getElementById('otpVal').textContent = `${otpC} °C`;
+  document.getElementById('otpRange').value = otpC;
+  document.getElementById('otpNum').value = otpC;
+}
+async function saveOtp() {
+  try {
+    await api('/api/fan', { otp_temp_c: otpC });
+    toast(`过温保护已保存：${otpC} °C`);
+  } catch (e) { toast(e.message); }
+}
+async function saveFanStart() {
+  try {
+    await api('/api/fan', { start_temp_c: fanStartC, stop_temp_c: fanStopC });
+    toast(`风扇阈值已保存：${fanStartC} °C 开 / ${fanStopC} °C 关`);
+  } catch (e) { toast(e.message); }
+}
+async function setFanManual(duty) {
+  try { await api('/api/fan', { mode: 'manual', duty_pct: duty }); toast(duty ? '已手动开启风扇' : '已手动关闭风扇'); }
+  catch (e) { toast(e.message); }
+}
+async function setFanAuto() {
+  try { await api('/api/fan', { mode: 'auto' }); toast('已恢复纯直流自动温控'); }
+  catch (e) { toast(e.message); }
+}
+
+function drawFanCurve() {
+  const svg = document.getElementById('fanCurveSvg');
+  if (!svg) return;
+  const start = fanStartC, stop = fanStopC;
+  const tMin = 20, tMax = 75, padL = 42, padR = 16, padT = 18, padB = 30;
+  const W = 460 - padL - padR, H = 220 - padT - padB;
+  const x = t => padL + ((Math.max(tMin, Math.min(tMax, t)) - tMin) / (tMax - tMin)) * W;
+  const y = d => padT + (1 - d / 100) * H;
+  const curT = S.fan ? S.fan.temp_c : null;
+  const curD = S.fan ? S.fan.duty_pct : 0;
+  const histPath = `M ${x(tMin)} ${y(0)} L ${x(start)} ${y(0)} L ${x(start)} ${y(100)} L ${x(tMax)} ${y(100)}`;
+  const dropPath = `M ${x(start)} ${y(100)} L ${x(stop)} ${y(100)} L ${x(stop)} ${y(0)}`;
+  let grid = '';
+  for (const d of [0, 100]) {
+    grid += `<line x1="${padL}" y1="${y(d)}" x2="${padL+W}" y2="${y(d)}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,4"/>`;
+    grid += `<text x="${padL-8}" y="${y(d)+4}" text-anchor="end" fill="#64748b" font-size="10.5" font-family="monospace">${d}%</text>`;
+  }
+  for (const t of [20, 30, 40, 50, 60, 70]) {
+    grid += `<text x="${x(t)}" y="${padT+H+18}" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="monospace">${t}°</text>`;
+  }
+  const curDot = curT !== null ? `<circle cx="${x(curT)}" cy="${y(curD)}" r="5" fill="#34d399" stroke="#fff" stroke-width="1.5"/>` : '';
+  svg.innerHTML = `${grid}
+    <path d="${dropPath}" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,4"/>
+    <path d="${histPath}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round"/>
+    <text x="${x(stop)}" y="${y(100)-6}" text-anchor="middle" fill="#fbbf24" font-size="10" font-family="monospace">${stop}°停</text>
+    <text x="${x(start)}" y="${y(0)+14}" text-anchor="middle" fill="#38bdf8" font-size="10" font-family="monospace">${start}°启</text>
+    ${curDot}`;
+}
+
+/* Cloud & Manual OTA */
+async function checkCloudOta(silent) {
+  const btn = document.getElementById('cloudCheckBtn');
+  if (!silent) btn.disabled = true;
+  try {
+    const res = await api('/api/ota/check_cloud', {});
+    renderCloudState(res, '');
+    if (!silent) {
+      if (res.has_update) toast(`发现新版本 v${res.manifest.version}`);
+      else toast(`当前已是最新版本（云端 v${res.manifest.version}）`);
+    }
+  } catch (e) {
+    renderCloudState(null, e.message);
+    if (!silent) toast(e.message);
+  } finally {
+    if (!silent) btn.disabled = false;
+  }
+}
+
+function renderCloudState(cloud, errMsg) {
+  const pill = document.getElementById('cloudStatePill');
+  const sum = document.getElementById('cloudSummary');
+  const notes = document.getElementById('cloudNotes');
+  const btn = document.getElementById('cloudStartBtn');
+  const navDot = document.getElementById('otaNavDot');
+  const curChip = document.getElementById('chipCurVer');
+  const latChip = document.getElementById('chipLatestVer');
+  curChip.textContent = `当前设备: ${S.info ? 'v' + S.info.version : '未连接'}`;
+
+  if (errMsg && !cloud) {
+    pill.textContent = '检查失败';
+    sum.textContent = errMsg;
+    latChip.textContent = '云端最新: --';
+    notes.style.display = 'none';
+    btn.style.display = 'none';
+    navDot.classList.remove('show');
+    return;
+  }
+  if (!cloud || !cloud.manifest) return;
+  const m = cloud.manifest;
+  latChip.textContent = `云端最新: v${m.version}`;
+  if (cloud.has_update) {
+    pill.textContent = '有新版本';
+    latChip.classList.add('new');
+    navDot.classList.add('show');
+    sum.textContent = `发现新固件 v${m.version}（${(m.size / 1024).toFixed(1)} KB），点击右侧按钮即可一键下载、校验并刷入。`;
+    btn.style.display = 'inline-flex';
+  } else {
+    pill.textContent = S.info ? '已是最新' : '已获取云端版本';
+    latChip.classList.remove('new');
+    navDot.classList.remove('show');
+    sum.textContent = S.info
+      ? `当前设备已运行最新固件 v${S.info.version}（检查时间 ${cloud.checked_at || '--'}）。`
+      : `云端最新固件 v${m.version}（${(m.size / 1024).toFixed(1)} KB），连接设备后可自动对比升级。`;
+    btn.style.display = S.info ? 'none' : 'none';
+  }
+  if (m.notes) {
+    notes.style.display = 'block';
+    notes.textContent = `更新日志 (v${m.version}):\n${m.notes}`;
+  } else {
+    notes.style.display = 'none';
+  }
+}
+
+async function startCloudOta() {
+  if (!selectedPort && !S.port) return toast('请先连接设备或选择串口');
+  try {
+    await api('/api/ota/start_cloud', { port: S.port || selectedPort });
+    toast('已开始云端下载与升级');
+  } catch (e) { toast(e.message); }
+}
+
+const dz = document.getElementById('dropzone');
+if (dz) {
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+  dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) onFilePicked(f); });
+}
+function onFilePicked(file) {
+  if (!file) return;
+  droppedFile = file;
+  document.getElementById('otaPath').value = `[已选择] ${file.name} (${file.size} B)`;
+  toast(`已加载: ${file.name}`);
+}
+async function startManualOta() {
+  const port = S.port || selectedPort;
+  if (!port) return toast('请先选择串口');
+  const payload = { port, version: document.getElementById('otaVer').value || '3.6.12' };
+  if (droppedFile) {
+    const buf = await droppedFile.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    payload.file_b64 = btoa(bin);
+    payload.filename = droppedFile.name;
+  } else {
+    const p = document.getElementById('otaPath').value.trim();
+    if (!p) return toast('请先选择或拖入 .bin / .hex 文件');
+    payload.firmware_path = p;
+  }
+  try {
+    await api('/api/ota/start', payload);
+    toast('已开始本地 OTA 升级');
+  } catch (e) { toast(e.message); }
+}
+
+/* Voltage Calibration */
+async function startVcal() {
+  const src = document.querySelector('input[name="vcalSrc"]:checked').value;
+  const pts = document.getElementById('vcalPoints').value.split(/[,，\s]+/).map(x => parseFloat(x)).filter(x => !isNaN(x));
+  try {
+    await api('/api/vcal/start', { source: src, points_v: pts });
+    toast(src === 'ina226' ? '已启动 INA226 自动标定' : '已启动万用表手动标定');
+  } catch (e) { toast(e.message); }
+}
+async function submitVcalDmm() {
+  const v = parseFloat(document.getElementById('vcalDmmInput').value);
+  if (isNaN(v)) return toast('请输入有效电压值');
+  try {
+    await api('/api/vcal/submit_dmm', { dmm_v: v });
+    document.getElementById('vcalDmmInput').value = '';
+  } catch (e) { toast(e.message); }
+}
+async function abortVcal() { try { await api('/api/vcal/abort', {}); toast('已发送中止标定'); } catch (e) { toast(e.message); } }
+async function resetVcal() { try { await api('/api/vcal/reset', {}); toast('已恢复出厂默认标定'); } catch (e) { toast(e.message); } }
+
+function copyMcp() {
+  navigator.clipboard.writeText(document.getElementById('mcpCode').textContent).then(() => toast('已复制 MCP JSON 配置'));
+}
+
+/* Oscilloscope */
+function drawScope() {
+  const c = document.getElementById('scope');
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(148,163,184,0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const yy = (h / 4) * i;
+    ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(w, yy); ctx.stroke();
+  }
+  const data = S.history || [];
+  if (data.length < 2) {
+    ctx.fillStyle = '#475569'; ctx.font = '12px sans-serif';
+    ctx.fillText(S.connected ? '等待采样数据...' : '连接设备后显示实时 V / I 波形', 16, h / 2);
+    return;
+  }
+  const vMax = Math.max(6, ...data.map(p => p.v)) * 1.15;
+  const iMax = Math.max(1, ...data.map(p => p.i)) * 1.25;
+  document.getElementById('legV').textContent = `● VOUT (max ${vMax.toFixed(1)}V)`;
+  document.getElementById('legI').textContent = `● IOUT (max ${iMax.toFixed(1)}A)`;
+  function plot(key, maxVal, color, fillAlpha) {
+    ctx.beginPath();
+    data.forEach((p, idx) => {
+      const x = (idx / Math.max(1, data.length - 1)) * w;
+      const y = h - 10 - (p[key] / maxVal) * (h - 24);
+      if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+    ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, fillAlpha); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad; ctx.fill();
+  }
+  plot('v', vMax, '#38bdf8', 'rgba(56,189,248,0.16)');
+  plot('i', iMax, '#fbbf24', 'rgba(251,191,36,0.12)');
+}
+
+async function pollState() {
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    S = await api('/api/state');
+    document.getElementById('aboutStudioVer').textContent = 'v' + (S.studio_version || '2.0.0');
+    if (S.settings && !settingsLoaded) {
+      document.getElementById('setAutoConnect').checked = !!S.settings.auto_connect;
+      document.getElementById('setAutoCheckOta').checked = !!S.settings.auto_check_ota;
+      settingsLoaded = true;
+    }
+
+    const dot = document.getElementById('connDot');
+    const badge = document.getElementById('fwBadge');
+    const btn = document.getElementById('connBtn');
+    document.getElementById('otaPortTag').textContent = `PORT: ${S.port || selectedPort || '--'}`;
+
+    if (connBusy || S.connecting) {
+      dot.className = 'dot';
+      badge.textContent = connActionLabel || '连接中...';
+      btn.disabled = true;
+      btn.textContent = connActionLabel || '连接中...';
+    } else if (S.connected && S.info) {
+      dot.className = 'dot on';
+      badge.textContent = `${S.port} · v${S.info.version} · BL ${S.info.bl_present ? 'OK' : 'NO'}`;
+      btn.disabled = false;
+      btn.textContent = '断开连接';
+      btn.className = 'btn btn-danger';
+      document.getElementById('aboutFwVer').textContent = 'v' + S.info.version;
+      document.getElementById('aboutBl').textContent = S.info.bl_present ? '就绪 (OK)' : '未检测';
+      document.getElementById('aboutRst').textContent = S.info.reset_cause || 'UNK';
+    } else {
+      dot.className = 'dot';
+      badge.textContent = '未连接';
+      btn.disabled = false;
+      btn.textContent = '连接设备';
+      btn.className = 'btn btn-primary';
+      document.getElementById('aboutFwVer').textContent = '未连接';
+      document.getElementById('aboutBl').textContent = '--';
+      document.getElementById('aboutRst').textContent = '--';
+    }
+
+    if (S.default_bin_exists && S.default_bin && !droppedFile && !document.getElementById('otaPath').value) {
+      document.getElementById('otaPath').value = S.default_bin;
+    }
+    document.getElementById('wdtCheck').checked = (S.watchdog_ms || 0) > 0;
+    document.getElementById('csvBtn').textContent = S.csv_recording ? '停止 CSV' : '记录 CSV';
+
+    const t = S.telemetry;
+    const banner = document.getElementById('faultBanner');
+    if (t) {
+      S.output_on = t.output_on;
+      if (!setpointsSynced) {
+        document.getElementById('inV').value = t.vset_v.toFixed(2);
+        document.getElementById('inI').value = t.iset_a.toFixed(2);
+        setpointsSynced = true;
+      }
+      document.getElementById('kVout').textContent = t.vout_v.toFixed(3);
+      document.getElementById('kIout').textContent = t.iout_a.toFixed(3);
+      document.getElementById('kPout').textContent = t.pout_w.toFixed(2);
+      document.getElementById('kVset').textContent = `SET ${t.vset_v.toFixed(2)} V`;
+      document.getElementById('kIset').textContent = `LIM ${t.iset_a.toFixed(2)} A`;
+      document.getElementById('kVin').textContent = `VIN ${t.vin_v.toFixed(2)} V`;
+      document.getElementById('kIin').textContent = `IIN ${t.iin_a.toFixed(3)} A`;
+      const pin = t.vin_v * t.iin_a;
+      document.getElementById('kEff').textContent = (t.output_on && pin > 0.2) ? `EFF ${Math.min(99.9, (t.pout_w / pin) * 100).toFixed(1)}%` : 'EFF --%';
+      document.getElementById('kEnergy').textContent = `${t.mah} mAh · ${t.mwh} mWh`;
+      document.getElementById('kMode').textContent = t.mode;
+      document.getElementById('kSrc').textContent = t.source;
+      const fd = S.fault_detail || t.fault_detail;
+      document.getElementById('kFault').textContent = (t.fault && t.fault !== 'NONE') ? (fd ? `${fd.title} (${fd.screen})` : `故障: ${t.fault}`) : '状态正常 · 无故障';
+      document.getElementById('kpiStatusCard').style.setProperty('--kpi-color', t.mode === 'FAULT' ? 'var(--red)' : (t.mode === 'CC' ? 'var(--amber)' : (t.mode === 'CV' ? 'var(--green)' : 'var(--purple)')));
+      document.getElementById('sideVin').textContent = `VIN: ${t.vin_v.toFixed(2)} V`;
+      document.getElementById('sideTemp').textContent = `TEMP: ${t.temp_c.toFixed(1)} °C · FAN ${t.fan_pct}%`;
+
+      const ob = document.getElementById('outBtn');
+      ob.className = 'hero-out' + (t.output_on ? ' on' : '');
+      document.getElementById('outBtnLabel').textContent = t.output_on ? '关闭电源输出' : '开启电源输出';
+      document.getElementById('outBtnMode').textContent = t.output_on ? `${t.mode} · LIVE` : 'STANDBY';
+
+      let nextBannerKey = 'NONE';
+      if (t.fault && t.fault !== 'NONE' && fd) {
+        nextBannerKey = `ACTIVE:${t.fault}:${fd.desc}:${fd.ackable}`;
+        if (nextBannerKey !== lastBannerKey) {
+          banner.style.display = 'flex';
+          banner.className = `fault-banner ${fd.severity === 'critical' ? 'critical' : 'warn'}`;
+          banner.innerHTML = `<div class="fault-banner-main">
+            <div class="fault-banner-title"><span>⚠ ${escapeHtml(fd.title)}</span><span class="fault-banner-meta">${escapeHtml(fd.screen)}</span></div>
+            <div class="fault-banner-desc">${escapeHtml(fd.desc)}</div>
+            <div class="fault-banner-action">${escapeHtml(fd.action)}</div>
+          </div>
+          <div class="fault-banner-btns">${fd.ackable ? `<button class="btn btn-danger btn-sm" onclick="clearFault()">清除故障</button>` : ''}</div>`;
+        }
+      } else if (S.last_fault && S.last_fault.recovered) {
+        const lf = S.last_fault;
+        nextBannerKey = `REC:${lf.code}:${lf.time}:${lf.recovered_at || ''}`;
+        if (nextBannerKey !== lastBannerKey) {
+          banner.style.display = 'flex';
+          banner.className = 'fault-banner recovered';
+          banner.innerHTML = `<div class="fault-banner-main">
+            <div class="fault-banner-title"><span>✓ 上次故障已恢复：${escapeHtml(lf.title)}</span><span class="fault-banner-meta">${escapeHtml(lf.screen)}</span></div>
+            <div class="fault-banner-desc">已安全回到待机状态。${escapeHtml(lf.desc)}</div>
+          </div>
+          <div class="fault-banner-btns"><button class="btn btn-sm" onclick="dismissLastFault()">知道了</button></div>`;
+        }
+      } else if (lastBannerKey !== 'NONE') {
+        banner.style.display = 'none';
+      }
+      lastBannerKey = nextBannerKey;
+    } else {
+      S.output_on = false;
+      setpointsSynced = false;
+      document.getElementById('kVout').textContent = '0.000';
+      document.getElementById('kIout').textContent = '0.000';
+      document.getElementById('kPout').textContent = '0.00';
+      document.getElementById('kVset').textContent = 'SET -- V';
+      document.getElementById('kIset').textContent = 'LIM -- A';
+      document.getElementById('kVin').textContent = 'VIN -- V';
+      document.getElementById('kIin').textContent = 'IIN -- A';
+      document.getElementById('kEff').textContent = 'EFF --%';
+      document.getElementById('kEnergy').textContent = '0 mAh · 0 mWh';
+      document.getElementById('kMode').textContent = 'OFF';
+      document.getElementById('kSrc').textContent = '--';
+      document.getElementById('kFault').textContent = '未连接设备';
+      document.getElementById('kpiStatusCard').style.setProperty('--kpi-color', 'var(--purple)');
+      document.getElementById('sideVin').textContent = 'VIN: -- V';
+      document.getElementById('sideTemp').textContent = 'TEMP: -- °C · FAN --%';
+      const ob = document.getElementById('outBtn');
+      ob.className = 'hero-out';
+      document.getElementById('outBtnLabel').textContent = '开启电源输出';
+      document.getElementById('outBtnMode').textContent = 'STANDBY';
+      if (lastBannerKey !== 'NONE') {
+        banner.style.display = 'none';
+        lastBannerKey = 'NONE';
+      }
+    }
+
+    if (S.fan) {
+      document.getElementById('fanModePill').textContent = `${S.fan.mode} · ${S.fan.duty_pct}%`;
+      if (!fanStartSynced) {
+        fanStartC = S.fan.start_c;
+        fanStopC = S.fan.stop_c;
+        otpC = S.fan.otp_c || 75;
+        syncFanThresholdUI();
+        onOtpInput(otpC);
+        fanStartSynced = true;
+      }
+    } else {
+      document.getElementById('fanModePill').textContent = 'AUTO · --%';
+    }
+
+    if (S.ota) {
+      if (S.ota.cloud || S.ota.cloud_error) renderCloudState(S.ota.cloud, S.ota.cloud_error);
+      document.getElementById('otaFill').style.width = S.ota.pct + '%';
+      document.getElementById('otaPct').textContent = S.ota.pct + '%';
+      document.getElementById('otaMsg').textContent = S.ota.msg;
+      document.getElementById('otaStartBtn').disabled = S.ota.running;
+      document.getElementById('cloudStartBtn').disabled = S.ota.running;
+      const stages = ['UPLOAD', 'VERIFY', 'APPLY', 'DONE'];
+      const curIdx = S.ota.stage === 'DOWNLOAD' ? 0 : stages.indexOf(S.ota.stage);
+      ['st-upload', 'st-verify', 'st-apply', 'st-done'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        el.className = 'step' + (i < curIdx || S.ota.stage === 'DONE' ? ' done' : (i === curIdx ? ' active' : ''));
+      });
+      if (S.ota.logs && S.ota.logs.length) {
+        const nextOtaLog = S.ota.logs.join('\n');
+        if (nextOtaLog !== lastOtaLogText) {
+          const lb = document.getElementById('otaLog');
+          lb.textContent = nextOtaLog;
+          lb.scrollTop = lb.scrollHeight;
+          lastOtaLogText = nextOtaLog;
+        }
+      }
+    }
+
+    if (S.vcal) {
+      const vc = S.vcal;
+      document.getElementById('vcalStagePill').textContent = vc.stage;
+      document.getElementById('vcalFill').style.width = vc.pct + '%';
+      document.getElementById('vcalPct').textContent = vc.pct + '%';
+      document.getElementById('vcalMsg').textContent = vc.msg;
+      document.getElementById('vcalStartBtn').disabled = vc.active;
+      if (vc.logs && vc.logs.length) {
+        const nextVcLog = vc.logs.join('\n');
+        if (nextVcLog !== lastVcalLogText) {
+          const vb = document.getElementById('vcalLog');
+          vb.textContent = nextVcLog;
+          vb.scrollTop = vb.scrollHeight;
+          lastVcalLogText = nextVcLog;
+        }
+      }
+      const dmmCard = document.getElementById('vcalDmmCard');
+      if (vc.stage === 'WAIT_DMM' && vc.current) {
+        dmmCard.style.display = 'block';
+        document.getElementById('vcalDmmTitle').textContent = `步骤 ${vc.current.idx + 1}/${vc.current.total}：请输入万用表实测电压`;
+        document.getElementById('vcalDmmHint').textContent = `目标 ${vc.current.target_v.toFixed(2)} V · 原始 ${vc.current.raw_v.toFixed(3)} V · DAC ${vc.current.dac}`;
+      } else dmmCard.style.display = 'none';
+      if (vc.info) {
+        document.getElementById('vcalInfoPill').textContent = vc.info.source;
+        document.getElementById('vcalGain').textContent = `${vc.info.gain_ppm} ppm`;
+        document.getElementById('vcalOffset').textContent = `${vc.info.offset_mv >= 0 ? '+' : ''}${vc.info.offset_mv.toFixed(1)} mV`;
+        document.getElementById('vcalPtsCount').textContent = `${vc.info.point_count} 点`;
+      }
+      const nextTableKey = (vc.results && vc.results.length)
+        ? `R:${JSON.stringify(vc.results)}`
+        : ((vc.table && vc.table.length) ? `T:${JSON.stringify(vc.table)}` : 'EMPTY');
+      if (nextTableKey !== lastVcalTableKey) {
+        const tb = document.getElementById('vcalTableBody');
+        if (vc.results && vc.results.length) {
+          tb.innerHTML = vc.results.map(r => `<tr style="border-top:1px solid var(--border); text-align:right;">
+            <td style="padding:6px 8px; text-align:left;">${r.target_v.toFixed(2)}</td>
+            <td style="padding:6px 8px;">${r.raw_v.toFixed(3)}</td>
+            <td style="padding:6px 8px; color:var(--accent);">${r.ref_v.toFixed(3)}</td>
+            <td style="padding:6px 8px;">${r.dac}</td>
+            <td style="padding:6px 8px; color:${Math.abs(r.err_mv) <= 10 ? '#86efac' : '#fbbf24'};">${r.err_mv >= 0 ? '+' : ''}${r.err_mv}</td>
+          </tr>`).join('');
+        } else if (vc.table && vc.table.length) {
+          tb.innerHTML = vc.table.map(p => `<tr style="border-top:1px solid var(--border); text-align:right;">
+            <td style="padding:6px 8px; text-align:left;">${(p.mv/1000).toFixed(3)}</td>
+            <td style="padding:6px 8px;">--</td>
+            <td style="padding:6px 8px; color:var(--accent);">${(p.mv/1000).toFixed(3)}</td>
+            <td style="padding:6px 8px;">${p.dac}</td>
+            <td style="padding:6px 8px; color:var(--text-dim);">saved</td>
+          </tr>`).join('');
+        } else {
+          tb.innerHTML = '<tr><td colspan="5" style="padding:14px; text-align:center; color:var(--text-mute);">连接设备后显示标定表</td></tr>';
+        }
+        lastVcalTableKey = nextTableKey;
+      }
+    }
+
+    drawScope();
+    if (document.getElementById('page-settings').classList.contains('active')) drawFanCurve();
+  } catch (e) {}
+  finally {
+    pollInFlight = false;
+  }
+}
+
+window.addEventListener('pagehide', () => {
+  try { navigator.sendBeacon('/api/bye', '{}'); } catch (e) {}
+});
+
+(async function init() {
+  let cfg = { auto_connect: true, auto_check_ota: true, last_port: '' };
+  try {
+    const s = await api('/api/settings');
+    if (s.settings) cfg = s.settings;
+  } catch (e) {}
+  await refreshPorts(cfg.last_port);
+  try {
+    const mc = await api('/api/mcp_config');
+    document.getElementById('mcpCode').textContent = mc.config || '{}';
+  } catch (e) {}
+  drawFanCurve();
+  setInterval(pollState, 200);
+
+  if (cfg.auto_connect && !autoConnectTried && selectedPort) {
+    const p = portList.find(x => x.device === selectedPort);
+    if (p && (p.is_xin || p.device === cfg.last_port)) {
+      autoConnectTried = true;
+      connBusy = true;
+      connActionLabel = '连接中...';
+      const btn = document.getElementById('connBtn');
+      btn.disabled = true;
+      btn.textContent = connActionLabel;
+      try {
+        await api('/api/connect', { port: selectedPort });
+        setpointsSynced = false;
+      } catch (e) {}
+      finally {
+        connBusy = false;
+        btn.disabled = false;
+      }
+    }
+  }
+  if (cfg.auto_check_ota && !autoCloudTried) {
+    autoCloudTried = true;
+    checkCloudOta(true);
+  }
+})();
+</script>
+</body>
+</html>

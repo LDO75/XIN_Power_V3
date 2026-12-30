@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "xinpower-v3": {
+      "command": "C:\\path\\to\\XIN_Power_V3_Studio.exe",
+      "args": ["--mcp"],
+      "env": {
+        "XINPOWER_PORT": "AUTO",
+        "XINPOWER_BAUD": "115200",
+        "XINPOWER_AI_MAX_V": "24.0",
+        "XINPOWER_AI_MAX_I": "5.0"
+      }
+    }
+  }
+}
