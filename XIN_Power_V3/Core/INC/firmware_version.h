@@ -3,8 +3,8 @@
 
 /* Single source of truth for V3 firmware identity and settings page display. */
 #define XIN_POWER_FIRMWARE_MAJOR 3
-#define XIN_POWER_FIRMWARE_MINOR 6
-#define XIN_POWER_FIRMWARE_PATCH 13
+#define XIN_POWER_FIRMWARE_MINOR 7
+#define XIN_POWER_FIRMWARE_PATCH 0
 #define XIN_POWER_STRINGIFY_INNER(value) #value
 #define XIN_POWER_STRINGIFY(value) XIN_POWER_STRINGIFY_INNER(value)
 #define XIN_POWER_FIRMWARE_VERSION \

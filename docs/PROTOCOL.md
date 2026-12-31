@@ -11,7 +11,7 @@
 | `XP SET <mv> <ma>` | 设置目标电压（2400–32000 mV）与限流（100–8000 mA） | `@XP,OK,SET,5000,2000` |
 | `XP OUT <0\|1>` | 关闭 / 开启电源输出（带蜂鸣器反馈） | `@XP,OK,OUT,1` |
 | `XP CLEAR` | 清除可恢复故障回到待机 | `@XP,OK,CLEAR` 或 `@XP,ERR,FAULT_ACTIVE,<reason>` |
-| `XP OTP <c>` | 设置过温保护阈值（55–95 °C） | `@XP,OK,OTP,75` |
+| `XP OTP <c>` | 设置过温保护阈值（50–95 °C） | `@XP,OK,OTP,75` |
 | `XP WDT <ms>` | 设置远程看门狗（`0` 关闭，或 `500–60000` ms） | `@XP,OK,WDT,3000` |
 | `XP STREAM <ms>` | 定时推送遥测（`0` 关闭，或 `40–5000` ms） | `@XP,OK,STREAM,100` |
 | `XP LEGACY <0\|1>` | 关闭 / 开启旧版 `V310` 周期日志 | `@XP,OK,LEGACY,0` |

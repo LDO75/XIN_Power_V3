@@ -33,7 +33,7 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "error",
         "recoverable": True,
         "auto_recover": True,
-        "reason": "输入电源电压超出安全工作范围（12.0–31.0 V）。",
+        "reason": "输入电源电压超出安全工作范围（10.0–31.5 V）。",
         "action": "请检查 PD 充电器或直流输入电源；恢复至安全范围并稳定 0.5 秒后会自动解除故障并回到待机。",
     },
     "OVP": {
@@ -42,8 +42,8 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "error",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "输出电压超过设定值保护上限或绝对过压阈值，常见于感性负载反冲或大电流负载突卸。",
-        "action": "检查负载特性及输出端电压已回落至 0.5 V 以下后，手动点击「清除故障」。",
+        "reason": "双层过压保护触发（输出超过追踪上限或 33.5/34.8 V 绝对上限），常见于感性负载反冲或反馈异常。",
+        "action": "检查负载特性并确认输出电压回落至安全范围后，手动点击「清除故障」。",
     },
     "OUTPUT": {
         "lcd_label": "OCP",
@@ -69,7 +69,7 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "warning",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "开启输出后，输出电压持续低于 1.85 V 超过 50 ms（常见于严重短路或重负载拉塌）。",
+        "reason": "非限流状态下，输出电压持续低于 1.00 V 超过 500 ms（CC 恒流拉低不会误报）。",
         "action": "排查输出短路或适当提高限流值后，手动清除故障。",
     },
     "VI": {
@@ -105,7 +105,7 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "error",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "运行期间连续 120 ms 未拿到新的 INA226 完整采样帧。",
+        "reason": "运行期间连续 200 ms 未拿到新的 INA226 完整采样帧。",
         "action": "排查 I2C 总线干扰或接触不良，然后手动清除故障。",
     },
     "BUS": {
@@ -114,7 +114,7 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "error",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "INA226（0x40/0x45）状态寄存器连续 3 次读取失败。",
+        "reason": "INA226（0x40/0x45）状态寄存器连续 6 次读取失败。",
         "action": "点击「清除故障」会自动执行 I2C 总线复位并重新初始化 INA226。",
     },
     "I2C": {
@@ -123,7 +123,7 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "error",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "INA226 电流/电压寄存器连续 3 次读取失败。",
+        "reason": "INA226 电流/电压寄存器连续 6 次读取失败。",
         "action": "点击「清除故障」会自动执行 I2C 总线复位并重新初始化 INA226。",
     },
     "INA": {
@@ -146,11 +146,11 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
     },
     "STOP": {
         "lcd_label": "STP",
-        "title": "收到急停指令",
+        "title": "收到急停指令（旧协议）",
         "severity": "warning",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "串口接收到紧急停止字符 `!`，输出已立即关断。",
+        "reason": "旧版固件保留的串口急停状态码（V3.7.0 起已移除单字符急停避免杂波误触发）。",
         "action": "确认现场安全后，手动清除故障即可恢复待机。",
     },
     "COMMAND": {
@@ -231,16 +231,16 @@ FAULT_SPECS: dict[str, dict[str, Any]] = {
         "severity": "warning",
         "recoverable": True,
         "auto_recover": True,
-        "reason": "CST836U 触摸芯片初始化失败或运行中通信中断。",
-        "action": "系统会每秒自动重试恢复；触摸恢复在线后将自动解除故障回到待机。",
+        "reason": "本机运行期间 CST836U 触摸芯片连续离线超过 3.5 秒且多次自动重连失败，已安全关断输出。",
+        "action": "系统会每秒自动重试恢复；触摸恢复在线后将自动解除故障回到待机（远程模式不受影响）。",
     },
     "WATCHDOG": {
         "lcd_label": "WDT",
-        "title": "看门狗复位保护",
+        "title": "看门狗复位记录（旧版锁定）",
         "severity": "warning",
         "recoverable": True,
         "auto_recover": False,
-        "reason": "设备上次因软件卡死或供电毛刺触发了独立看门狗 (IWDG) 复位。",
+        "reason": "旧版固件在 IWDG 复位后的锁定状态码（V3.7.0 起看门狗复位后直接回到安全待机）。",
         "action": "确认输入电源稳定后，手动点击「清除故障」即可恢复待机。",
     },
     "LCD": {
@@ -279,12 +279,12 @@ CLEAR_REJECT_REASONS: dict[str, str] = {
     "HW_FAULT": "底层硬件自检未通过（风扇/屏幕/DAC），无法清除故障。",
     "TOUCH_OFFLINE": "触摸屏 (CST836U) 仍处于离线状态，等待其自动恢复在线后再试。",
     "SAMPLE_STALE": "采样数据尚未刷新，请等待约 0.5 秒后重试。",
-    "VOUT_HIGH": "输出端残余电压仍 ≥ 0.50 V，请等待电容放电或断开外部电源。",
+    "VOUT_HIGH": "输出端残余电压高于目标设定 +1.0 V，请等待电容放电或断开外部电源。",
     "CURRENT_ACTIVE": "检测到输入/输出端仍有残余电流，请确认负载状态后重试。",
     "VI_BIAS": "电流采样运放 (INA240) 零点偏置仍在异常范围。",
     "NTC_OPEN": "NTC 温度传感器读数异常（可能断线或短路），请检查测温探头。",
     "TEMP_HIGH": "当前温度仍高于或等于过温保护阈值，请等待风扇降温后再试。",
-    "VIN_RANGE": "当前输入电压仍不在 12.0–31.0 V 安全范围内。",
+    "VIN_RANGE": "当前输入电压仍不在 10.0–31.5 V 安全范围内。",
     "I2C_FAIL": "I2C 总线复位后仍无法通信，请检查 INA226 焊接或排线。",
     "DAC_FAIL": "重新写入 DAC7311 失败，请检查 SPI2 总线或断电重启。",
     "RETRY": "状态切换冲突，请重试清除。",
@@ -338,11 +338,11 @@ def describe_fault(code: str, telemetry: Any = None, info: Any = None) -> dict[s
                 action = f"风扇会保持全速散热；回落至 {otp_c - 5} °C 以下后将自动解除并回到待机（不自动重启输出），低于 {otp_c} °C 也可手动清除。"
         elif key == "VIN":
             if trip_v_mv > 0:
-                reason = f"触发瞬间输入电压为 {trip_v_mv / 1000.0:.2f} V，超出安全范围 12.0–31.0 V（当前输入 {vin_v:.2f} V）。"
-            elif 12.0 <= vin_v <= 31.0:
-                reason = f"输入电压曾瞬间超出安全范围 12.0–31.0 V（当前已回落至 {vin_v:.2f} V）。"
+                reason = f"触发瞬间输入电压为 {trip_v_mv / 1000.0:.2f} V，超出安全范围 10.0–31.5 V（当前输入 {vin_v:.2f} V）。"
+            elif 10.0 <= vin_v <= 31.5:
+                reason = f"输入电压曾瞬间超出安全范围 10.0–31.5 V（当前已回落至 {vin_v:.2f} V）。"
             else:
-                reason = f"当前输入电压 {vin_v:.2f} V 超出安全范围（12.0–31.0 V）。"
+                reason = f"当前输入电压 {vin_v:.2f} V 超出安全范围（10.0–31.5 V）。"
         elif key == "OVP":
             if trip_v_mv > 0:
                 reason = f"触发瞬间输出电压冲高至 {trip_v_mv / 1000.0:.3f} V（设定 {vset_v:.2f} V，当前已关断回落至 {vout_v:.3f} V）。"
@@ -359,7 +359,7 @@ def describe_fault(code: str, telemetry: Any = None, info: Any = None) -> dict[s
             if trip_v_mv > 0:
                 reason = f"触发瞬间输出电压跌落至 {trip_v_mv / 1000.0:.3f} V（设定 {vset_v:.2f} V）。"
             else:
-                reason = f"输出电压持续低于 1.85 V（当前 {vout_v:.2f} V，设定 {vset_v:.2f} V）。"
+                reason = f"非限流状态下输出电压持续低于 1.00 V（当前 {vout_v:.2f} V，设定 {vset_v:.2f} V）。"
 
     return {
         "code": key,

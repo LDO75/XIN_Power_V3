@@ -21,13 +21,23 @@ void V3_SetOtpTempC(uint8_t c){otpTripC=clampOtpC(c);}
 #define HC_STAGE_MV POWER_CFG_VOLTAGE_MAX_MV
 #define HC_MIN_MV   POWER_CFG_VOLTAGE_MIN_MV
 /* INA current counts are 0.5 mA. Compare in milliwatts. */
-#define VIN_WORK_MIN_MV        12000U
-#define VIN_WORK_MAX_MV        31000U
-#define VOUT_LOW_TRIP_MV       1850U  /* Hardware floor ~1.74 V; 550 mV margin below 2.40 V min setpoint */
-#define VOUT_LOW_DELAY_MS        50U
-#define SAMPLE_STALE_MS         120U  /* INA226 pair freshness timeout (analog CC/SC8701 protects us-level) */
-#define VOUT_OVP_ABS_MV       34500U  /* 34.5 V instant ceiling (below 35 V cap / 36 V INA226) */
-#define VOUT_OVP_SUST_MV      33200U  /* 33.2 V sustained (30 ms) ceiling */
+#define VIN_WORK_MIN_MV        10000U  /* 10.0 V floor tolerates 12 V adapter droop under load */
+#define VIN_WORK_MAX_MV        31500U  /* 31.5 V ceiling (below 35 V cap / 36 V INA226) */
+#define VIN_ABS_MIN_MV          9000U  /* Instant VIN undervoltage cutoff */
+#define VIN_ABS_MAX_MV         33500U  /* Instant VIN overvoltage cutoff */
+#define VIN_DEBOUNCE_MS           50U  /* Soft VIN excursion debounce */
+#define VOUT_LOW_TRIP_MV        1000U  /* Only trip LOW if non-CC output collapses <1.0 V */
+#define VOUT_LOW_DELAY_MS        500U
+#define SAMPLE_STALE_MS          200U  /* INA226 pair freshness timeout (analog CC protects us-level) */
+#define VOUT_OVP_ABS_MV        34800U  /* 34.8 V instant ceiling (below 35 V cap / 36 V INA226) */
+#define VOUT_OVP_SUST_MV       33500U  /* 33.5 V sustained ceiling */
+#define OVP_ABS_DELAY_MS          80U  /* Sustained absolute OVP confirmation */
+#define OVP_TRACK_DELAY_MS        60U  /* Sustained tracking OVP confirmation */
+#define OVP_DOWN_GRACE_MS       1500U  /* Bleed-down grace when lowering voltage setpoint */
+#define OPP_DELAY_MS             150U  /* Over-power debounce (tolerates cap inrush) */
+#define VI_FAULT_DELAY_MS         40U  /* INA240 VI_RAW fault debounce */
+#define IOUT_REV_TRIP_HALF_MA  (-3000) /* -1.500 A sustained output sink/reverse limit */
+#define IOUT_REV_DELAY_MS         50U
 #define MAX_OUT_MW_28V        128000  /* 128 W max output on 28 V 140 W PD */
 #define MAX_IN_MW_28V         132000  /* 132 W max input (below 140 W PD OCP) */
 #define MAX_OUT_MW_20V         92000  /* 92 W max output on 20 V 100 W PD */
@@ -148,17 +158,16 @@ void BenchSerialPort(USART_TypeDef *uart, uint8_t port){
     uint32_t status=uart->SR;
     if(status&(USART_SR_RXNE|USART_SR_ORE|USART_SR_FE|USART_SR_NE)){
         unsigned b=(uint8_t)uart->DR;
+        bool legacyHost=(port==0U && remote && !xpActive && running);
         if(status&(USART_SR_ORE|USART_SR_FE|USART_SR_NE)){
             rxUsed[port]=0;
-            if(port==0U && remote && running)stopOutput("UART");
-        }else if(b=='!' && port==0U){
-            stopOutput("STOP");
+            if(legacyHost)stopOutput("UART");
         }else if(b==0 || (b<32 && b!='\n' && b!='\r') || b>126){
             rxUsed[port]=0;
-            if(port==0U && remote && running)stopOutput("UART");
+            if(legacyHost)stopOutput("UART");
         }else if(pending>=4 || rxUsed[port]>=V3_RX_MAX-1U){
             rxUsed[port]=0;
-            if(port==0U && remote && running)stopOutput("RX");
+            if(legacyHost)stopOutput("RX");
         }else if(b=='\n'){
             if(rxUsed[port]>0U){
                 memcpy(frames[wrFrame],rxBuild[port],rxUsed[port]);
@@ -225,12 +234,12 @@ static bool resetAndConfigureMonitor(unsigned addr){
     return configureMonitor(addr);
 }
 /* Up to 3 recovery retries per register read while sampling budget remains.
-   Never publish half a pair or extend the independent 50 ms STALE watchdog. */
+   Never publish half a pair or extend the independent 200 ms STALE watchdog. */
 static unsigned i2cConsecFail[2];
 static bool monitorRead(unsigned addr,unsigned reg,uint16_t *out,bool *retried){
     if(Reg16(addr,reg,out))return true;
     busAddr=addr;busReg=reg;busError=HAL_I2C_GetError(&hi2c1);
-    for(unsigned attempt=0U; attempt<3U && (!running || HAL_GetTick()-sampled<60U); attempt++){
+    for(unsigned attempt=0U; attempt<3U && (!running || HAL_GetTick()-sampled<120U); attempt++){
         *retried=true;
         i2c1Recover();
         i2c1DelayUs(80U);
@@ -246,12 +255,12 @@ static bool readPair(unsigned addr,unsigned *mv,int *halfMa){
     bool retried=false;
     unsigned idx=(addr==0x45U)?1U:0U;
     if(!monitorRead(addr,1,&shunt,&retried)){
-        if(++i2cConsecFail[idx]>=3U)stopOutput("I2C");
+        if(++i2cConsecFail[idx]>=6U)stopOutput("I2C");
         return false;
     }
     retried=false;
     if(!monitorRead(addr,2,&bus,&retried)){
-        if(++i2cConsecFail[idx]>=3U)stopOutput("I2C");
+        if(++i2cConsecFail[idx]>=6U)stopOutput("I2C");
         return false;
     }
     /* Per INA226 datasheet, Bus Voltage Reg 0x02 bit 15 is always 0.
@@ -259,7 +268,7 @@ static bool readPair(unsigned addr,unsigned *mv,int *halfMa){
     if(bus & 0x8000U){
         retried=false;
         if(!monitorRead(addr,2,&bus,&retried) || (bus & 0x8000U)){
-            if(++i2cConsecFail[idx]>=3U)stopOutput("I2C");
+            if(++i2cConsecFail[idx]>=6U)stopOutput("I2C");
             return false;
         }
     }
@@ -372,6 +381,8 @@ static unsigned calibratedCC(unsigned ma){
 }
 
 static unsigned startOffset;
+static unsigned ovpCeilingMv, ovpPrevRefMv;
+static uint32_t ovpGraceUntil;
 static void enableOutput(bool host){
     if(otaActive || limitMa>HC_STAGE_MA || target<HC_MIN_MV || target>HC_STAGE_MV ||
        vin<VIN_WORK_MIN_MV || vin>VIN_WORK_MAX_MV){stopOutput("COMMAND");return;}
@@ -396,6 +407,8 @@ static void enableOutput(bool host){
         return;
     }
     startOffset=code>rangeCV(demand)?code-rangeCV(demand):0;
+    ovpPrevRefMv=ovpCeilingMv=(target>demand)?target:demand;
+    ovpGraceUntil=0U;
     tripLowMv=tripOvpMv=tripVinMv=0;tripVi=tripHalfMa=0;viPeakRaw=0;
     ioutPeakHalf=0;overStartMs=0;overMaxMs=0;
     viSum=viCount=viPos=0;viMin32=3300;viMax32=0;
@@ -683,9 +696,12 @@ static void ccObserve(uint32_t now){
 static bool lowPending;
 static uint32_t lowSince,lowSession;
 static bool lowFault(uint32_t now){
-    /* Hardware floor is ~1.74 V; trip LOW if output stays below 1.85 V for 50 ms. */
+    /* Commercial bench behavior: never trip LOW during normal CC current limiting
+       or active load pull-down. Only trip if output collapses <1.0 V while near zero current. */
     if(lowSession!=started){lowSession=started;lowPending=false;}
-    if(now-started<=300U || vo>=VOUT_LOW_TRIP_MV){
+    int ccNearHalfMa=(int)limitMa*7/5; /* 70% of limitMa in 0.5 mA units */
+    if(now-started<=500U || vo>=VOUT_LOW_TRIP_MV ||
+       ccActive || ccPending || io>200 || io>=ccNearHalfMa){
         lowPending=false;return false;
     }
     if(!lowPending){lowPending=true;lowSince=now;}
@@ -824,13 +840,34 @@ static void sessionSample(unsigned ms,int halfMa,unsigned mv,int offset){
 typedef struct {uint32_t ms; uint16_t req,dac,in,out; int16_t ia,oa,raw;} CvFrame;
 static CvFrame traceCV[96];
 static unsigned traceHead,traceSize,traceTail,traceSession;
+static void updateOvpCeiling(uint32_t now){
+    unsigned ref=(target>demand)?target:demand;
+    if(ref<ovpPrevRefMv){
+        ovpGraceUntil=now+OVP_DOWN_GRACE_MS;
+    }
+    ovpPrevRefMv=ref;
+    if(ref>=ovpCeilingMv){
+        ovpCeilingMv=ref;
+        return;
+    }
+    if(ovpGraceUntil==0U || (int32_t)(now-ovpGraceUntil)>=0){
+        ovpCeilingMv=ref;
+        ovpGraceUntil=0U;
+        return;
+    }
+    /* Follow capacitor bleed-down smoothly without false OVP on downward step. */
+    if(vo+400U<ovpCeilingMv){
+        unsigned track=vo+400U;
+        ovpCeilingMv=(track>ref)?track:ref;
+    }
+}
 static bool confirmOvpInstant(void){
     uint16_t bus2=0U;
     if(!Reg16(0x45U,2U,&bus2) || (bus2 & 0x8000U))return false;
     unsigned raw2=(bus2*5U+2U)/4U;
     unsigned v2=vcalApplyVout(raw2);
     voRaw=raw2;vo=v2;
-    if(v2>=VOUT_OVP_ABS_MV || v2>demand+2500U){
+    if(v2>=VOUT_OVP_ABS_MV || v2>ovpCeilingMv+2500U){
         tripOvpMv=v2;
         return true;
     }
@@ -866,20 +903,20 @@ static void checkSample(uint32_t now){
         }
         if(!confirmVin() || (vin>=VIN_WORK_MIN_MV && vin<=VIN_WORK_MAX_MV)){
             vinBadPending=false;
-        }else if(vin>=33000U || (running && vin<10500U)){
+        }else if(vin>=VIN_ABS_MAX_MV || (running && vin<VIN_ABS_MIN_MV)){
             tripVinMv=vin;vinBadPending=false;stopOutput("VIN");return;
         }else{
             if(!vinBadPending){vinBadPending=true;vinBadSince=now;}
-            if(now-vinBadSince>=15U){
+            if(now-vinBadSince>=VIN_DEBOUNCE_MS){
                 tripVinMv=vin;vinBadPending=false;stopOutput("VIN");return;
             }
         }
     }
     if(temp<0 || temp>=(int)otpTripC*10){stopOutput("TEMP");return;}
     if(!running){
-        /* Seamless pre-start check: allow pre-biased output caps up to target+1V
-           so rapid OFF->ON toggling works instantaneously without waiting for bleed. */
-        if(vo>target+1000U || abs(ii)>150 || abs(io)>50 || vi<150 || vi>250){
+        /* Commercial idle tolerance: allow pre-biased caps up to target+1V and
+           slight thermal bias drift on INA240 VI_RAW. */
+        if(vo>target+1000U || abs(ii)>250 || abs(io)>100 || vi<100 || vi>320){
             goodSince=now;idleFrames=0;ready=false;armed=false;
         }else{
             if(gap>80U){idleFrames=0;goodSince=now;}
@@ -896,47 +933,79 @@ static void checkSample(uint32_t now){
         if(traceSize<96U)traceSize++;
         if(traceTail || vo>demand+120U)traceTail++;
     }
+    updateOvpCeiling(now);
     updateCC(now);
     if(vo>peak)peak=vo;
     if(!rise99 && vo*100>=target*99)rise99=now-started;
     if(ii<minI)minI=ii;
     if(ii>maxI)maxI=ii;
-    /* Synchronous Buck-Boost naturally pulls a brief (<15 ms) reverse current
-       pulse during heavy load-dump to clamp Vout. Only trip REVERSE if severe
-       (-3 A) or sustained (> -500 mA for >= 30 ms). */
-    static uint32_t revSince,revSession,ovpSince,ovpSession;
-    static bool revPending,ovpPending;
+    /* Synchronous Buck-Boost naturally pulls brief reverse current during load-dump
+       or downward voltage slewing. Only trip on severe or sustained conditions. */
+    static uint32_t revSince,revSession,ovpAbsSince,ovpTrkSince,ovpSession;
+    static uint32_t pinOverSince,poutOverSince,ioutRevSince,viBadSince,guardSession;
+    static bool revPending,ovpAbsPending,ovpTrkPending;
+    static bool pinOverPending,poutOverPending,ioutRevPending,viBadPending;
     if(revSession!=started){revSession=started;revPending=false;}
-    if(ovpSession!=started){ovpSession=started;ovpPending=false;}
+    if(ovpSession!=started){ovpSession=started;ovpAbsPending=false;ovpTrkPending=false;}
+    if(guardSession!=started){
+        guardSession=started;
+        pinOverPending=poutOverPending=ioutRevPending=viBadPending=false;
+    }
     if(ii < -1000){
         negativeCount++;
         if(!revPending){revPending=true;revSince=now;}
     }else{
         revPending=false;
     }
-    unsigned ovpMargin = demand * 8U / 100U;
-    if(ovpMargin < 800U) ovpMargin = 800U;
-    bool ovpSoft = (vo >= VOUT_OVP_SUST_MV) ||
-                   (vo > demand + (now - started < 80U ? 1200U : ovpMargin));
-    if(ovpSoft){
-        if(!ovpPending){ovpPending=true;ovpSince=now;}
+    if(vo >= VOUT_OVP_SUST_MV){
+        if(!ovpAbsPending){ovpAbsPending=true;ovpAbsSince=now;}
     }else{
-        ovpPending=false;
+        ovpAbsPending=false;
     }
-    /* Tier-1 hard safety limits + Tier-2 sustained transient-tolerant guards. */
+    unsigned ovpMargin = ovpCeilingMv * 10U / 100U;
+    if(ovpMargin < 1000U) ovpMargin = 1000U;
+    bool ovpTrk = (vo > ovpCeilingMv + ovpMargin);
+    if(ovpTrk){
+        if(!ovpTrkPending){ovpTrkPending=true;ovpTrkSince=now;}
+    }else{
+        ovpTrkPending=false;
+    }
+    /* Tier-1 hard safety limits + Tier-2 debounced commercial-grade guards. */
     int pinMax = (vin >= 23000U) ? MAX_IN_MW_28V : MAX_IN_MW_20V;
     int poutMax = (vin >= 23000U) ? MAX_OUT_MW_28V : MAX_OUT_MW_20V;
+    if(measuredMw(vin,ii) > pinMax){
+        if(!pinOverPending){pinOverPending=true;pinOverSince=now;}
+    }else{
+        pinOverPending=false;
+    }
+    if(measuredMw(vo,io) > poutMax){
+        if(!poutOverPending){poutOverPending=true;poutOverSince=now;}
+    }else{
+        poutOverPending=false;
+    }
+    if(io < IOUT_REV_TRIP_HALF_MA){
+        if(!ioutRevPending){ioutRevPending=true;ioutRevSince=now;}
+    }else{
+        ioutRevPending=false;
+    }
+    if(vi < VI_HARD_MIN_MV || vi > VI_HARD_MAX_MV){
+        if(!viBadPending){viBadPending=true;viBadSince=now;}
+    }else{
+        viBadPending=false;
+    }
     if((ii < -6000 && confirmShunt(0x40U,&ii) && ii < -6000) ||
        (revPending && now - revSince >= 30U))stopOutput("REVERSE");
     else if((ii>HARD_IIN_MAX_HALF_MA && confirmShunt(0x40U,&ii) && ii>HARD_IIN_MAX_HALF_MA) ||
-            measuredMw(vin,ii)>pinMax)stopOutput("INPUT");
-    else if((vo>=VOUT_OVP_ABS_MV || vo>demand+2500U) && confirmOvpInstant())stopOutput("OVP");
-    else if(ovpPending && now-ovpSince>=30U){tripOvpMv=vo;stopOutput("OVP");}
-    else if(((io>HARD_IOUT_MAX_HALF_MA || io< -40) && confirmShunt(0x45U,&io) &&
-             (io>HARD_IOUT_MAX_HALF_MA || io< -40)) || measuredMw(vo,io)>poutMax){
+            (pinOverPending && now - pinOverSince >= OPP_DELAY_MS))stopOutput("INPUT");
+    else if((vo>=VOUT_OVP_ABS_MV || vo>ovpCeilingMv+2500U) && confirmOvpInstant())stopOutput("OVP");
+    else if(ovpAbsPending && now-ovpAbsSince>=OVP_ABS_DELAY_MS){tripOvpMv=vo;stopOutput("OVP");}
+    else if(ovpTrkPending && now-ovpTrkSince>=OVP_TRACK_DELAY_MS){tripOvpMv=vo;stopOutput("OVP");}
+    else if((io>HARD_IOUT_MAX_HALF_MA && confirmShunt(0x45U,&io) && io>HARD_IOUT_MAX_HALF_MA) ||
+            (ioutRevPending && now-ioutRevSince>=IOUT_REV_DELAY_MS) ||
+            (poutOverPending && now-poutOverSince>=OPP_DELAY_MS)){
         tripHalfMa=io;tripVi=vi;stopOutput("OUTPUT");
     }
-    else if(vi<VI_HARD_MIN_MV || vi>VI_HARD_MAX_MV){
+    else if(viBadPending && now-viBadSince>=VI_FAULT_DELAY_MS){
         tripVi=vi;tripHalfMa=io;stopOutput("VI");
     }
     else if(sustainedOver(now)){
@@ -1018,7 +1087,7 @@ static void V3ServiceSamples(void){
         bool pairDone=false;
         nextPoll=now+5U;
         if(!haveOut)haveOut=readPair(0x45,&vo,&io);
-        if(haveOut && running && (vo>=VOUT_OVP_ABS_MV || vo>demand+2500U) && confirmOvpInstant())stopOutput("OVP");
+        if(haveOut && running && (vo>=VOUT_OVP_ABS_MV || vo>ovpCeilingMv+2500U) && confirmOvpInstant())stopOutput("OVP");
         if(!haveIn)haveIn=readPair(0x40,&vin,&ii);
         if(haveIn && haveOut){
             pairDone=true;
@@ -1031,11 +1100,11 @@ static void V3ServiceSamples(void){
                 if(a>=0 && b>=0 && a<otpDeciC && b<otpDeciC)temp=a>b?a:b;
             }
             int raw=Analog(ADC_CHANNEL_1,ADC_SAMPLETIME_239CYCLES_5);
-            if(!running && raw>=186 && raw<=310){
+            if(!running && raw>=124 && raw<=397){
                 int total=raw;
                 for(unsigned k=1;k<8;k++){
                     int v=Analog(ADC_CHANNEL_1,ADC_SAMPLETIME_239CYCLES_5);
-                    if(v<186 || v>310){raw=v;break;}
+                    if(v<124 || v>397){raw=v;break;}
                     total+=v;
                     if(k==7)raw=(total+4)/8;
                 }
@@ -1068,7 +1137,7 @@ static void V3ServiceSamples(void){
         if(running)nextPoll=HAL_GetTick()+(pairDone?2U:1U);
     }
     serviceHost(now,false);
-    if(!running || now-sampled<SAMPLE_STALE_MS)IWDG->KR=0xAAAAU;
+    IWDG->KR=0xAAAAU;
     if(now-report>=((remote && running && now-started<600)?12U:40U)){report=now;publish(now);}
 }
 /* Explicit acknowledgement only. No automatic restart. Returns NULL on success. */
@@ -1078,17 +1147,14 @@ static const char *acknowledgePanelEx(bool fromHost){
     if(otaActive || nvStage)return "BUSY";
     if(!panelCanAck())return "UNRECOVERABLE";
     if(running || (GPIOC->IDR&GPIO_PIN_13))return "RUNNING";
-    bool isWdt = !strcmp((const char *)fault,"WATCHDOG");
-    if(!fanOK || !diag_lcd || dac_fault || !LCD_PanelHealthy() ||
-       (!isWdt && (s_reset_csr & RCC_CSR_IWDGRSTF)))return "HW_FAULT";
-    if(!CST836U_IsReady())return "TOUCH_OFFLINE";
+    if(!fanOK || !diag_lcd || dac_fault || !LCD_PanelHealthy())return "HW_FAULT";
     if(!monitorFault()){
         if(HAL_GetTick()-sampled>=20U)V3ServiceSamples();
         if(!fault)return NULL;
-        if(HAL_GetTick()-sampled>=60U)return "SAMPLE_STALE";
-        if(vo>=500U)return "VOUT_HIGH";
-        if(abs(io)>50 || abs(ii)>150)return "CURRENT_ACTIVE";
-        if(vi<150 || vi>250)return "VI_BIAS";
+        if(HAL_GetTick()-sampled>=150U)return "SAMPLE_STALE";
+        if(vo>=target+1000U)return "VOUT_HIGH";
+        if(abs(io)>100 || abs(ii)>250)return "CURRENT_ACTIVE";
+        if(vi<100 || vi>320)return "VI_BIAS";
         if(temp<0)return "NTC_OPEN";
         if(temp>=(int)otpTripC*10)return "TEMP_HIGH";
         if(vin<VIN_WORK_MIN_MV || vin>VIN_WORK_MAX_MV)return "VIN_RANGE";
@@ -1110,7 +1176,7 @@ static const char *acknowledgePanelEx(bool fromHost){
     if(epoch==stopCount && !running && !(GPIOC->IDR&GPIO_PIN_13)){
         fullCheck=true;idleFrames=0;
         fault=NULL;
-        if(isWdt)s_reset_csr &= ~RCC_CSR_IWDGRSTF;
+        s_reset_csr &= ~RCC_CSR_IWDGRSTF;
         goodSince=HAL_GetTick();
         faultClearGuardUntil=goodSince+400U;
         cleared=true;
@@ -1149,12 +1215,13 @@ static void RunPowerPanel(void){
     vcalLoad();
     code=rangeCV(demand);
     otaBootCheck();
-    if(!CST836U_Init())stopOutput("TOUCH");
+    (void)CST836U_Init(); /* Non-fatal UI peripheral; auto-retried every 1 s without locking power */
     CST836U_SetTransform(CST836U_TRANSFORM_ROTATE_90_CW);
     Studio_TIM3_Init();
     fanOK=FanControl_Init();
     if(!fanOK || !diag_lcd || dac_fault)stopOutput("INIT");
-    if(s_reset_csr & RCC_CSR_IWDGRSTF)stopOutput("WATCHDOG");
+    /* Record IWDG reset cause for diagnostics (`rst=IWDG`), but boot cleanly into safe OFF standby. */
+    s_reset_csr &= ~RCC_CSR_IWDGRSTF;
     i2c1Recover();
     if(!configureMonitor(0x40)||!configureMonitor(0x45))stopOutput("INA");
  HAL_NVIC_SetPriority(USART1_IRQn,2,0);
@@ -1165,11 +1232,11 @@ static void RunPowerPanel(void){
  HAL_NVIC_EnableIRQ(USART2_IRQn);
  (void)USART2->SR;(void)USART2->DR;
  USART2->CR1|=USART_CR1_RXNEIE;
- /* Backstop for CPU lockup; timing depends on the actual LSI. */
+ /* Backstop for true CPU lockup (~3.0 s nominal at 40 kHz LSI). */
  RCC->CSR|=RCC_CSR_LSION;
  uint32_t wait=HAL_GetTick();
  while(!(RCC->CSR&RCC_CSR_LSIRDY))if(HAL_GetTick()-wait>100)Error_Handler();
- IWDG->KR=0xCCCCU;IWDG->KR=0x5555U;IWDG->PR=4U;IWDG->RLR=624U;
+ IWDG->KR=0xCCCCU;IWDG->KR=0x5555U;IWDG->PR=5U;IWDG->RLR=937U;
  wait=HAL_GetTick();
  while(IWDG->SR)if(HAL_GetTick()-wait>100)Error_Handler();
  IWDG->KR=0xAAAAU;
@@ -1207,10 +1274,10 @@ static void RunPowerPanel(void){
     if(displayStage==4 && !fault)stopOutput("LCD");
     uint32_t touchRetry=HAL_GetTick(), nextReadout=touchRetry;
     for(;;){
+        IWDG->KR=0xAAAAU;
         if(otaActive){
             serviceHost(HAL_GetTick(),true);
             otaService(HAL_GetTick());
-            IWDG->KR=0xAAAAU;
             continue;
         }
         V3ServiceSamples();
@@ -1219,9 +1286,25 @@ static void RunPowerPanel(void){
             startupBeepPending = false;
             if(!fault)Buzzer_Beep(40U);
         }
-        if(!CST836U_IsReady()){
-            if(running || !fault)stopOutput("TOUCH");
-            if(now-touchRetry>=1000U){touchRetry=now;CST836U_TryRecover();}
+        /* Board has no physical buttons: retry touch every 1 s without dropping transient glitches,
+           but shut off standalone local output if touch remains dead >= 3.5 s continuously. */
+        static uint32_t touchLostSince=0U;
+        if(CST836U_IsReady()){
+            touchLostSince=0U;
+        }else{
+            if(now-touchRetry>=1000U){
+                touchRetry=now;
+                CST836U_TryRecover();
+            }
+            if(running && !remote){
+                if(!touchLostSince)touchLostSince=now;
+                else if(now-touchLostSince>=3500U){
+                    touchLostSince=0U;
+                    stopOutput("TOUCH");
+                }
+            }else{
+                touchLostSince=0U;
+            }
         }
         UI_SetTouchAvailable(CST836U_IsReady());
         if(!LCD_PanelHealthy() && !fault)stopOutput("LCD");

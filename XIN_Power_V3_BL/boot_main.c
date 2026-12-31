@@ -81,6 +81,11 @@ static bool Boot_InitSpi(void)
   return HAL_SPI_Init(&hspi2) == HAL_OK;
 }
 
+static inline void Boot_FeedWatchdog(void)
+{
+  IWDG->KR = 0xAAAAU;
+}
+
 static bool Boot_InternalCrc(uint32_t length, uint32_t expected)
 {
   uint32_t crc = 0xFFFFFFFFUL;
@@ -89,6 +94,7 @@ static bool Boot_InternalCrc(uint32_t length, uint32_t expected)
 
   while (offset < length)
   {
+    Boot_FeedWatchdog();
     chunk = length - offset;
     if (chunk > OTA_INTERNAL_PAGE_SIZE)
     {
@@ -114,6 +120,7 @@ static bool Boot_BackupApplication(uint32_t *backup_crc)
   for (offset = 0U; offset < OTA_APP_SIZE;
        offset += OTA_W25_SECTOR_SIZE)
   {
+    Boot_FeedWatchdog();
     if (!W25Q256_EraseSector(OTA_ROLLBACK_BASE + offset))
     {
       return false;
@@ -122,6 +129,7 @@ static bool Boot_BackupApplication(uint32_t *backup_crc)
   for (offset = 0U; offset < OTA_APP_SIZE;
        offset += OTA_INTERNAL_PAGE_SIZE)
   {
+    Boot_FeedWatchdog();
     const void *page = (const void *)(OTA_APP_BASE + offset);
     crc = OtaStorage_Crc32Update(crc, page, OTA_INTERNAL_PAGE_SIZE);
     if (!W25Q256_Write(OTA_ROLLBACK_BASE + offset, page,
@@ -131,6 +139,7 @@ static bool Boot_BackupApplication(uint32_t *backup_crc)
     }
   }
   *backup_crc = crc ^ 0xFFFFFFFFUL;
+  Boot_FeedWatchdog();
   return OtaStorage_CrcExternal(OTA_ROLLBACK_BASE, OTA_APP_SIZE,
                                 &verify_crc) &&
          (verify_crc == *backup_crc) &&
@@ -149,21 +158,28 @@ static bool Boot_ProgramFromSlot(uint32_t slot, uint32_t length,
   bool blank;
   bool okay = true;
 
+  Boot_FeedWatchdog();
   if (!OtaStorage_ValidateImage(slot, length, expected_crc) ||
       (HAL_FLASH_Unlock() != HAL_OK))
   {
     return false;
   }
   erase.TypeErase = FLASH_TYPEERASE_BLOCKERASE;
-  erase.BlockAddress = OTA_APP_BASE;
-  erase.NbBlocks = OTA_APP_SIZE / FLASH_BLOCK_SIZE;
-  if (HAL_FLASHEx_Erase(&erase, &error) != HAL_OK)
+  erase.NbBlocks = 1U;
+  for (uint32_t blk = 0U; blk < (OTA_APP_SIZE / FLASH_BLOCK_SIZE); blk++)
   {
-    okay = false;
+    Boot_FeedWatchdog();
+    erase.BlockAddress = OTA_APP_BASE + blk * FLASH_BLOCK_SIZE;
+    if (HAL_FLASHEx_Erase(&erase, &error) != HAL_OK)
+    {
+      okay = false;
+      break;
+    }
   }
   for (offset = 0U; okay && (offset < length);
        offset += OTA_INTERNAL_PAGE_SIZE)
   {
+    Boot_FeedWatchdog();
     count = length - offset;
     if (count > OTA_INTERNAL_PAGE_SIZE)
     {

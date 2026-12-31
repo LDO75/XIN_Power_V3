@@ -707,14 +707,14 @@
 
                   <div class="field" style="margin-bottom:12px; padding-top:12px; border-top:1px solid var(--border);">
                     <label style="display:flex; justify-content:space-between; align-items:center;">
-                      <span>过温保护 OTP (55–95 °C)：<b id="otpVal" style="color:var(--red);">75 °C</b></span>
+                      <span>过温保护 OTP (50–95 °C)：<b id="otpVal" style="color:var(--red);">75 °C</b></span>
                       <span class="stepper stepper-sm">
                         <button type="button" class="stepper-btn" onclick="stepOtp(-1)">−</button>
-                        <input id="otpNum" type="number" min="55" max="95" step="1" value="75" oninput="onOtpInput(this.value)" />
+                        <input id="otpNum" type="number" min="50" max="95" step="1" value="75" oninput="onOtpInput(this.value)" />
                         <button type="button" class="stepper-btn" onclick="stepOtp(1)">+</button>
                       </span>
                     </label>
-                    <input id="otpRange" type="range" min="55" max="95" value="75" oninput="onOtpInput(this.value)" />
+                    <input id="otpRange" type="range" min="50" max="95" value="75" oninput="onOtpInput(this.value)" />
                     <button class="btn" style="width:100%; margin-top:6px;" onclick="saveOtp()">保存过温保护阈值</button>
                   </div>
 
@@ -887,7 +887,8 @@ let faultCatalogLoaded = false;
 let connBusy = false;
 let connActionLabel = '连接中...';
 let pollInFlight = false;
-let setpointsSynced = false;
+let lastDevVset = null;
+let lastDevIset = null;
 let lastBannerKey = '';
 let lastOtaLogText = '';
 let lastVcalLogText = '';
@@ -1029,7 +1030,8 @@ async function toggleConnect() {
       btn.textContent = connActionLabel;
       await api('/api/disconnect', {});
       fanStartSynced = false;
-      setpointsSynced = false;
+      lastDevVset = null;
+      lastDevIset = null;
       toast('已断开设备');
     } else {
       if (!selectedPort) return toast('请先选择串口');
@@ -1038,7 +1040,8 @@ async function toggleConnect() {
       btn.disabled = true;
       btn.textContent = connActionLabel;
       await api('/api/connect', { port: selectedPort });
-      setpointsSynced = false;
+      lastDevVset = null;
+      lastDevIset = null;
       toast(`已连接到 ${selectedPort}`);
     }
   } catch (e) {
@@ -1161,7 +1164,7 @@ function onFanThresholdInput(which, v) {
 function onOtpInput(v) {
   const n = parseInt(v, 10);
   if (isNaN(n)) return;
-  otpC = Math.max(55, Math.min(95, n));
+  otpC = Math.max(50, Math.min(95, n));
   document.getElementById('otpVal').textContent = `${otpC} °C`;
   document.getElementById('otpRange').value = otpC;
   document.getElementById('otpNum').value = otpC;
@@ -1442,10 +1445,17 @@ async function pollState() {
     const banner = document.getElementById('faultBanner');
     if (t) {
       S.output_on = t.output_on;
-      if (!setpointsSynced) {
-        document.getElementById('inV').value = t.vset_v.toFixed(2);
-        document.getElementById('inI').value = t.iset_a.toFixed(2);
-        setpointsSynced = true;
+      const vStr = t.vset_v.toFixed(2);
+      const iStr = t.iset_a.toFixed(2);
+      const inVEl = document.getElementById('inV');
+      const inIEl = document.getElementById('inI');
+      if (vStr !== lastDevVset) {
+        lastDevVset = vStr;
+        if (document.activeElement !== inVEl) inVEl.value = vStr;
+      }
+      if (iStr !== lastDevIset) {
+        lastDevIset = iStr;
+        if (document.activeElement !== inIEl) inIEl.value = iStr;
       }
       document.getElementById('kVout').textContent = t.vout_v.toFixed(3);
       document.getElementById('kIout').textContent = t.iout_a.toFixed(3);
@@ -1501,7 +1511,8 @@ async function pollState() {
       lastBannerKey = nextBannerKey;
     } else {
       S.output_on = false;
-      setpointsSynced = false;
+      lastDevVset = null;
+      lastDevIset = null;
       document.getElementById('kVout').textContent = '0.000';
       document.getElementById('kIout').textContent = '0.000';
       document.getElementById('kPout').textContent = '0.00';
@@ -1658,7 +1669,8 @@ window.addEventListener('pagehide', () => {
       btn.textContent = connActionLabel;
       try {
         await api('/api/connect', { port: selectedPort });
-        setpointsSynced = false;
+        lastDevVset = null;
+        lastDevIset = null;
       } catch (e) {}
       finally {
         connBusy = false;

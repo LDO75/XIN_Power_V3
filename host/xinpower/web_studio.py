@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from collections import deque
@@ -1113,6 +1114,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 500)
 
     def do_POST(self) -> None:
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            p = self.server.server_port
+            if origin not in (f"http://127.0.0.1:{p}", f"http://localhost:{p}"):
+                self._send_json({"ok": False, "error": "Forbidden origin"}, 403)
+                return
         path = self.path.split("?", 1)[0]
         try:
             if path == "/api/bye":
@@ -1431,6 +1438,18 @@ def _run_self_test() -> int:
                 return 1
             cfg = json.loads(resp.read().decode("utf-8"))
             if not cfg.get("config"):
+                return 1
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/history/clear",
+            data=b"{}",
+            headers={"Origin": "https://evil.example", "Content-Type": "text/plain"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            return 1
+        except urllib.error.HTTPError as exc:
+            if exc.code != 403:
                 return 1
         return 0
     except Exception:
